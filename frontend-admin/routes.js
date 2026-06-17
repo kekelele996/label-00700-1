@@ -335,6 +335,7 @@ export const RoutesModule = {
           <div class="flex items-center gap-2 mb-4 flex-wrap">
             <span class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-3 py-1.5 rounded-lg font-bold text-base shadow-lg border border-blue-800/20 max-w-[120px] truncate" title="${route.id}路">${highlight(route.id)}路</span>
             <span class="text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200 font-semibold">${route.time}</span>
+            <span class="text-xs text-orange-700 bg-orange-50 px-2.5 py-1 rounded-lg border border-orange-200 font-semibold">间隔 ${route.interval || 10} 分钟</span>
           </div>
           <div class="flex items-center gap-2 text-gray-800 font-semibold mb-4 bg-gradient-to-r from-green-50 to-blue-50 p-2.5 rounded-lg border border-green-100">
             <span class="w-2.5 h-2.5 rounded-full bg-green-500 shadow-sm"></span>
@@ -411,6 +412,7 @@ export const RoutesModule = {
    * @param {string} formData.end - 终点站
    * @param {string} formData.time - 运营时间
    * @param {string} formData.stationsStr - 途经站点字符串（逗号分隔）
+   * @param {number} formData.interval - 发车间隔（分钟）
    * @returns {boolean} - 保存是否成功
    */
   handleSave(formData) {
@@ -433,7 +435,9 @@ export const RoutesModule = {
       start: formData.start,
       end: formData.end,
       time: formData.time,
-      stations: stations
+      stations: stations,
+      interval: formData.interval || 10,
+      vehicleCount: formData.vehicleCount || 2
     };
 
     // 编辑模式：更新已存在的线路
