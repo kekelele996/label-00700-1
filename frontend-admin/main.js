@@ -49,16 +49,16 @@ if (!window.Storage || typeof window.Storage.init !== 'function') {
 
   const INITIAL_DATA = {
     routes: [
-      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00' },
-      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00' },
-      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00' }
+      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00', interval: 8 },
+      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00', interval: 12 },
+      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00', interval: 15 }
     ],
     vehicles: [
-      { id: 'V-001', routeId: '101', status: 'running' },
-      { id: 'V-002', routeId: '101', status: 'stopped' },
-      { id: 'V-003', routeId: '202', status: 'maintenance' },
-      { id: 'V-004', routeId: '202', status: 'running' },
-      { id: 'V-005', routeId: '303', status: 'running' }
+      { id: 'V-001', routeId: '101', status: 'running', stationIndex: 1, lastUpdate: Date.now() - 180000 },
+      { id: 'V-002', routeId: '101', status: 'stopped', stationIndex: 0, lastUpdate: Date.now() - 3600000 },
+      { id: 'V-003', routeId: '202', status: 'maintenance', stationIndex: 0, lastUpdate: Date.now() - 7200000 },
+      { id: 'V-004', routeId: '202', status: 'running', stationIndex: 2, lastUpdate: Date.now() - 240000 },
+      { id: 'V-005', routeId: '303', status: 'running', stationIndex: 0, lastUpdate: Date.now() - 120000 }
     ]
   };
 
@@ -877,7 +877,9 @@ function bindModalEvents() {
             start: form.elements['start'].value.trim(),
             end: form.elements['end'].value.trim(),
             time: form.elements['time'].value.trim(),
-            stationsStr: form.elements['stationsStr'].value
+            stationsStr: form.elements['stationsStr'].value,
+            interval: parseInt(form.elements['interval'].value) || 10,
+            vehicleCount: parseInt(form.elements['vehicleCount'].value) || 2
         };
 
         // 字符长度校验：线路号、起点站、终点站最多10个字符
@@ -938,6 +940,8 @@ function bindModalEvents() {
         form.elements['start'].value = route.start;
         form.elements['end'].value = route.end;
         form.elements['time'].value = route.time;
+        form.elements['interval'].value = route.interval || 10;
+        form.elements['vehicleCount'].value = route.vehicleCount || 2;
         // 将站点数组转换为逗号分隔的字符串：使用 join(', ') 方法连接数组元素
         form.elements['stationsStr'].value = route.stations.join(', ');
 

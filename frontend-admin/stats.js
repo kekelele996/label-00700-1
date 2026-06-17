@@ -117,6 +117,125 @@ export const StatsModule = {
         </div>
       `;
     }
+
+    this.renderCapacityGap(routes, vehicles);
+  },
+
+  renderCapacityGap(routes, vehicles) {
+    const container = document.getElementById('capacity-gap-list');
+    const section = document.getElementById('capacity-gap-section');
+    if (!container || !section) return;
+
+    const now = new Date();
+    const hour = now.getHours();
+    const isPeakHour = (hour >= 7 && hour <= 9) || (hour >= 17 && hour <= 19);
+    const peakMultiplier = isPeakHour ? 2 : 1.5;
+
+    const gapRoutes = [];
+
+    routes.forEach(route => {
+      const routeVehicles = vehicles.filter(v => v.routeId === route.id);
+      const activeVehicles = routeVehicles.filter(v => v.status === 'running').length;
+      const totalVehicles = route.vehicleCount || routeVehicles.length || 2;
+      const interval = route.interval || 10;
+
+      const capacityPerHour = Math.floor(60 / interval) * activeVehicles;
+      const peakDemandPerHour = Math.floor(60 / (interval / peakMultiplier)) * totalVehicles;
+      const gap = peakDemandPerHour - capacityPerHour;
+      const gapPercentage = peakDemandPerHour > 0 ? Math.round((gap / peakDemandPerHour) * 100) : 0;
+
+      if (gap > 0 || activeVehicles < totalVehicles) {
+        gapRoutes.push({
+          route,
+          activeVehicles,
+          totalVehicles,
+          capacityPerHour,
+          peakDemandPerHour,
+          gap,
+          gapPercentage,
+          interval
+        });
+      }
+    });
+
+    gapRoutes.sort((a, b) => b.gapPercentage - a.gapPercentage);
+
+    if (gapRoutes.length === 0) {
+      section.className = 'bg-gradient-to-br from-green-50 to-emerald-50 rounded-xl shadow-md border-2 border-green-200 p-6 mt-6';
+      container.innerHTML = `
+        <div class="text-center py-8">
+          <div class="text-4xl mb-3">✅</div>
+          <p class="text-green-700 font-bold text-lg mb-1">运力充足</p>
+          <p class="text-green-600 text-sm">当前所有线路运行车辆均可满足${isPeakHour ? '高峰' : ''}时段需求</p>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = gapRoutes.map((item, index) => {
+      const severity = item.gapPercentage >= 40 ? 'critical' : (item.gapPercentage >= 20 ? 'warning' : 'mild');
+      const severityConfig = {
+        critical: {
+          barColor: 'bg-red-500',
+          bgColor: 'bg-red-100',
+          textColor: 'text-red-700',
+          label: '严重缺口',
+          icon: '🚨'
+        },
+        warning: {
+          barColor: 'bg-orange-500',
+          bgColor: 'bg-orange-100',
+          textColor: 'text-orange-700',
+          label: '运力紧张',
+          icon: '⚠️'
+        },
+        mild: {
+          barColor: 'bg-amber-500',
+          bgColor: 'bg-amber-100',
+          textColor: 'text-amber-700',
+          label: '轻微缺口',
+          icon: '📊'
+        }
+      };
+      const config = severityConfig[severity];
+
+      return `
+        <div class="bg-white rounded-xl p-4 border border-red-100 shadow-sm hover:shadow-md transition-all">
+          <div class="flex items-center justify-between mb-3">
+            <div class="flex items-center gap-2">
+              <span class="text-lg">${config.icon}</span>
+              <span class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-2.5 py-1 rounded-md font-bold text-sm">${item.route.id}路</span>
+              <span class="text-xs ${config.textColor} ${config.bgColor} px-2 py-0.5 rounded-full font-medium">${config.label}</span>
+            </div>
+            <div class="text-right">
+              <span class="text-lg font-bold ${config.textColor}">${item.gapPercentage}%</span>
+            </div>
+          </div>
+          <div class="text-xs text-gray-500 mb-3">${item.route.start} → ${item.route.end}</div>
+          <div class="w-full bg-gray-200 rounded-full h-2.5 mb-3">
+            <div class="${config.barColor} h-2.5 rounded-full transition-all duration-500" style="width: ${Math.min(item.gapPercentage, 100)}%"></div>
+          </div>
+          <div class="grid grid-cols-3 gap-2 text-center text-xs">
+            <div class="${config.bgColor} rounded-lg py-2">
+              <div class="font-bold ${config.textColor} text-sm">${item.activeVehicles}/${item.totalVehicles}</div>
+              <div class="text-gray-500">在岗/配车</div>
+            </div>
+            <div class="bg-blue-50 rounded-lg py-2">
+              <div class="font-bold text-blue-700 text-sm">${item.capacityPerHour}</div>
+              <div class="text-gray-500">当前班次/时</div>
+            </div>
+            <div class="bg-gray-50 rounded-lg py-2">
+              <div class="font-bold text-gray-700 text-sm">${item.peakDemandPerHour}</div>
+              <div class="text-gray-500">需求班次/时</div>
+            </div>
+          </div>
+          <div class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between">
+            <span class="text-xs text-gray-500">发车间隔: ${item.interval} 分钟</span>
+            <span class="text-xs ${config.textColor} font-medium">建议增派 ${Math.max(1, item.totalVehicles - item.activeVehicles)} 辆车</span>
+          </div>
+        </div>
+      `;
+    }).join('');
   },
 
   renderStatCards(data) {

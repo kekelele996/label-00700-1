@@ -7,6 +7,8 @@
 
 // ========== 站点查询模块 ==========
 export const StationsModule = {
+  STATION_TIME: 3,
+
   render() {
     document.getElementById('station-results').innerHTML = `
       <div class="col-span-full text-center py-16 bg-gradient-to-br from-gray-50 to-white rounded-lg border-2 border-dashed border-gray-300 shadow-inner">
@@ -20,8 +22,78 @@ export const StationsModule = {
   highlight(text, keyword) {
     if (!keyword.trim()) return text;
     const regex = new RegExp(`(${keyword})`, 'gi');
-    // 移除高亮样式，直接返回匹配的文本（不添加任何样式）
     return text.replace(regex, '$1');
+  },
+
+  getVehicleCurrentStation(vehicle, route) {
+    if (vehicle.status !== 'running') return -1;
+    const stationIndex = vehicle.stationIndex !== undefined ? vehicle.stationIndex : 0;
+    const lastUpdate = vehicle.lastUpdate || Date.now();
+    const elapsed = Math.floor((Date.now() - lastUpdate) / 60000);
+    const stationsPassed = Math.floor(elapsed / this.STATION_TIME);
+    const currentIndex = Math.min(stationIndex + stationsPassed, route.stations.length - 1);
+    return currentIndex;
+  },
+
+  calculateArrivalTimes(route, stationName, vehicles) {
+    const stationIndex = route.stations.findIndex(s => s.toLowerCase() === stationName.toLowerCase());
+    if (stationIndex === -1) return [];
+
+    const runningVehicles = vehicles.filter(v => v.routeId === route.id && v.status === 'running');
+    const arrivalTimes = [];
+
+    runningVehicles.forEach(vehicle => {
+      const currentStation = this.getVehicleCurrentStation(vehicle, route);
+      if (currentStation === -1 || currentStation > stationIndex) return;
+
+      const stationsAway = stationIndex - currentStation;
+      const lastUpdate = vehicle.lastUpdate || Date.now();
+      const elapsedSinceUpdate = Math.floor((Date.now() - lastUpdate) / 60000);
+      const timeAtCurrentStation = elapsedSinceUpdate % this.STATION_TIME;
+      const minutesToArrival = stationsAway * this.STATION_TIME - timeAtCurrentStation;
+
+      if (minutesToArrival >= 0) {
+        arrivalTimes.push({
+          vehicleId: vehicle.id,
+          minutes: Math.max(1, Math.round(minutesToArrival)),
+          currentStation: route.stations[currentStation]
+        });
+      }
+    });
+
+    const interval = route.interval || 10;
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const timeParts = route.time.split('-');
+    const startMinutes = parseInt(timeParts[0].split(':')[0]) * 60 + parseInt(timeParts[0].split(':')[1]);
+    const endMinutes = parseInt(timeParts[1].split(':')[0]) * 60 + parseInt(timeParts[1].split(':')[1]);
+
+    if (nowMinutes >= startMinutes && nowMinutes <= endMinutes) {
+      const elapsed = nowMinutes - startMinutes;
+      const dispatchCount = Math.floor(elapsed / interval);
+      const nextDispatchMinutes = startMinutes + (dispatchCount + 1) * interval;
+
+      if (nextDispatchMinutes <= endMinutes) {
+        const minutesFromStart = stationIndex * this.STATION_TIME;
+        const arrivalFromDispatch = nextDispatchMinutes + minutesFromStart;
+        const minutesToArrival = arrivalFromDispatch - nowMinutes;
+
+        if (minutesToArrival > 0) {
+          const existingTimes = arrivalTimes.map(a => a.minutes);
+          const tooClose = existingTimes.some(t => Math.abs(t - minutesToArrival) < 2);
+          if (!tooClose && arrivalTimes.length < 3) {
+            arrivalTimes.push({
+              vehicleId: 'next-bus',
+              minutes: Math.round(minutesToArrival),
+              currentStation: route.start + '(待发车)'
+            });
+          }
+        }
+      }
+    }
+
+    arrivalTimes.sort((a, b) => a.minutes - b.minutes);
+    return arrivalTimes.slice(0, 3);
   },
 
   search(keyword) {
@@ -50,9 +122,10 @@ export const StationsModule = {
     }
 
     resultsContainer.innerHTML = matchedRoutes.map(route => {
-      const estimatedTime = Math.floor(Math.random() * 15) + 1;
-      const activeBusCount = vehicles.filter(v => v.routeId === route.id && v.status === 'running').length;
       const matchedStation = route.stations.find(s => s.toLowerCase().includes(keyword.toLowerCase()));
+      const arrivalTimes = this.calculateArrivalTimes(route, matchedStation, vehicles);
+      const activeBusCount = vehicles.filter(v => v.routeId === route.id && v.status === 'running').length;
+      const nearestTime = arrivalTimes.length > 0 ? arrivalTimes[0].minutes : '--';
 
       return `
       <div class="card card-hover flex flex-col justify-between h-full p-5 relative overflow-hidden border-l-4 border-l-blue-500">
@@ -64,8 +137,8 @@ export const StationsModule = {
               <span class="text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200 font-semibold max-w-[200px] truncate" title="开往 ${route.end}">开往 ${this.highlight(route.end, keyword)}</span>
             </div>
             <div class="text-right bg-gradient-to-br from-blue-50 to-cyan-50 px-4 py-3 rounded-lg border border-blue-200 shadow-sm">
-              <div class="text-3xl font-bold text-blue-700">${estimatedTime}<span class="text-base font-normal text-gray-600 ml-1">分钟</span></div>
-              <div class="text-xs text-gray-500 font-medium mt-1">预计到站</div>
+              <div class="text-3xl font-bold ${arrivalTimes.length > 0 ? (nearestTime <= 3 ? 'text-red-600' : 'text-blue-700') : 'text-gray-400'}">${nearestTime}<span class="text-base font-normal text-gray-600 ml-1">分钟</span></div>
+              <div class="text-xs text-gray-500 font-medium mt-1">${arrivalTimes.length > 0 ? '最近一班' : '暂无发车'}</div>
             </div>
           </div>
           <div class="flex items-center gap-2 text-gray-800 font-semibold mb-4 bg-gradient-to-r from-green-50 to-blue-50 p-2.5 rounded-lg border border-green-100">
@@ -76,16 +149,43 @@ export const StationsModule = {
             <span class="text-xs text-gray-600 font-medium flex-shrink-0">匹配站点:</span>
             <span class="text-base font-bold flex-1 min-w-0 truncate" title="${matchedStation}">${this.highlight(matchedStation, keyword)}</span>
           </div>
+
+          ${arrivalTimes.length > 0 ? `
           <div class="mb-4">
             <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.159.69.159 1.006 0Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+              到站时刻表 (最近${arrivalTimes.length}班)
+            </div>
+            <div class="space-y-1.5">
+              ${arrivalTimes.map((at, idx) => `
+                <div class="flex items-center justify-between px-3 py-2 rounded-lg ${idx === 0 ? 'bg-green-50 border border-green-200' : 'bg-gray-50 border border-gray-200'}">
+                  <div class="flex items-center gap-2">
+                    <span class="w-5 h-5 flex items-center justify-center rounded-full text-xs font-bold ${idx === 0 ? 'bg-green-500 text-white' : 'bg-gray-400 text-white'}">${idx + 1}</span>
+                    <span class="text-xs text-gray-600">${at.vehicleId === 'next-bus' ? '下一班发车' : at.vehicleId}</span>
+                  </div>
+                  <div class="text-right">
+                    <span class="text-sm font-bold ${at.minutes <= 3 ? 'text-red-600' : (idx === 0 ? 'text-green-700' : 'text-gray-700')}">${at.minutes} 分钟</span>
+                    <span class="text-xs text-gray-400 ml-1 block">当前: ${at.currentStation}</span>
+                  </div>
+                </div>
+              `).join('')}
+            </div>
+          </div>
+          ` : ''}
+
+          <div class="mb-4">
+            <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317-.159-.69-.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.159.69.159 1.006 0Z" />
               </svg>
               线路信息
             </div>
             <div class="flex flex-wrap gap-1.5">
               <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-md text-xs border border-blue-200 font-medium max-w-[280px] truncate" title="${route.start} → ${route.end}">${this.highlight(route.start, keyword)} → ${this.highlight(route.end, keyword)}</span>
               <span class="bg-gray-100 text-gray-600 px-2 py-1 rounded-md text-xs border border-gray-200 font-medium">${route.time}</span>
+              <span class="bg-orange-50 text-orange-700 px-2 py-1 rounded-md text-xs border border-orange-200 font-medium">间隔 ${route.interval || 10} 分</span>
             </div>
           </div>
         </div>

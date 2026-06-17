@@ -7,11 +7,15 @@
 
 // ========== 车辆调度模块 ==========
 export const VehiclesModule = {
+  dispatchTimer: null,
+
   render(filterStatus = 'all') {
     const vehicles = window.Storage.getVehicles();
     const routes = window.Storage.getRoutes();
     const listEl = document.getElementById('vehicles-list');
     const routeMap = Object.fromEntries(routes.map(r => [r.id, r]));
+
+    this.renderDispatchSchedule(routes, vehicles);
 
     let filteredVehicles = vehicles;
     if (filterStatus !== 'all') {
@@ -91,10 +95,109 @@ export const VehiclesModule = {
     const target = vehicles.find(v => v.id === id);
     if (target && target.status !== newStatus) {
       target.status = newStatus;
+      target.lastUpdate = Date.now();
+      if (newStatus === 'running' && (target.stationIndex === undefined || target.stationIndex === null)) {
+        target.stationIndex = 0;
+      }
       window.Storage.saveVehicles(vehicles);
       window.UI.showToast(`车辆 ${id} 状态更新为 ${newStatus === 'running' ? '运行中' : (newStatus === 'stopped' ? '已停运' : '维修中')}`);
       const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
       this.render(currentFilter);
     }
+  },
+
+  parseTime(timeStr) {
+    const parts = timeStr.split(':');
+    return parseInt(parts[0]) * 60 + parseInt(parts[1]);
+  },
+
+  getNextDispatchTime(route) {
+    const now = new Date();
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+    const timeParts = route.time.split('-');
+    const startMinutes = this.parseTime(timeParts[0]);
+    const endMinutes = this.parseTime(timeParts[1]);
+    const interval = route.interval || 10;
+
+    if (nowMinutes < startMinutes) {
+      return { time: timeParts[0], minutesLeft: startMinutes - nowMinutes, isInService: true };
+    }
+    if (nowMinutes >= endMinutes) {
+      return { time: '已收班', minutesLeft: -1, isInService: false };
+    }
+
+    const elapsed = nowMinutes - startMinutes;
+    const dispatchCount = Math.floor(elapsed / interval);
+    const nextDispatchMinutes = startMinutes + (dispatchCount + 1) * interval;
+
+    if (nextDispatchMinutes > endMinutes) {
+      return { time: '已收班', minutesLeft: -1, isInService: false };
+    }
+
+    const nextHour = Math.floor(nextDispatchMinutes / 60);
+    const nextMin = nextDispatchMinutes % 60;
+    const timeStr = `${String(nextHour).padStart(2, '0')}:${String(nextMin).padStart(2, '0')}`;
+
+    return { time: timeStr, minutesLeft: nextDispatchMinutes - nowMinutes, isInService: true };
+  },
+
+  renderDispatchSchedule(routes, vehicles) {
+    const container = document.getElementById('dispatch-schedule');
+    if (!container) return;
+
+    if (routes.length === 0) {
+      container.innerHTML = `
+        <div class="col-span-full text-center py-6 text-blue-600 text-sm">
+          暂无线路数据
+        </div>`;
+      return;
+    }
+
+    container.innerHTML = routes.map(route => {
+      const nextDispatch = this.getNextDispatchTime(route);
+      const activeVehicles = vehicles.filter(v => v.routeId === route.id && v.status === 'running').length;
+      const totalVehicles = vehicles.filter(v => v.routeId === route.id).length;
+
+      let statusColor = 'bg-green-100 text-green-700 border-green-200';
+      let statusText = '运营中';
+      if (!nextDispatch.isInService) {
+        statusColor = 'bg-gray-100 text-gray-600 border-gray-200';
+        statusText = '已收班';
+      } else if (nextDispatch.minutesLeft <= 3) {
+        statusColor = 'bg-red-100 text-red-700 border-red-200';
+        statusText = '即将发车';
+      } else if (nextDispatch.minutesLeft <= 5) {
+        statusColor = 'bg-orange-100 text-orange-700 border-orange-200';
+        statusText = '即将发车';
+      }
+
+      return `
+        <div class="bg-white rounded-lg p-4 border border-blue-100 shadow-sm hover:shadow-md transition-all">
+          <div class="flex items-center justify-between mb-2">
+            <span class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-2.5 py-1 rounded-md font-bold text-sm">${route.id}路</span>
+            <span class="text-xs px-2 py-0.5 rounded-full border ${statusColor} font-medium">${statusText}</span>
+          </div>
+          <div class="text-xs text-gray-500 mb-2">${route.start} → ${route.end}</div>
+          <div class="flex items-end justify-between">
+            <div>
+              <div class="text-2xl font-bold text-blue-700">${nextDispatch.time}</div>
+              <div class="text-xs text-gray-500">下一班发车</div>
+            </div>
+            <div class="text-right">
+              ${nextDispatch.isInService ? `
+                <div class="text-lg font-bold ${nextDispatch.minutesLeft <= 3 ? 'text-red-600' : 'text-orange-600'}">${nextDispatch.minutesLeft}<span class="text-xs font-normal">分</span></div>
+                <div class="text-xs text-gray-500">距发车</div>
+              ` : `
+                <div class="text-xs text-gray-400">明日 ${route.time.split('-')[0]}</div>
+              `}
+            </div>
+          </div>
+          <div class="mt-3 pt-3 border-t border-gray-100 flex items-center justify-between text-xs">
+            <span class="text-gray-500">在线车辆</span>
+            <span class="font-bold ${activeVehicles > 0 ? 'text-green-600' : 'text-gray-400'}">${activeVehicles}/${totalVehicles} 辆</span>
+          </div>
+        </div>
+      `;
+    }).join('');
   }
 };

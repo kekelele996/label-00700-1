@@ -134,6 +134,24 @@
                     <div id="vehicle-filter-container" class="w-40"></div>
                 </div>
             </div>
+
+            <!-- 发车计划提示区 -->
+            <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-5 border border-blue-200 shadow-sm mb-6">
+                <div class="flex items-center gap-3 mb-4 pb-3 border-b border-blue-200">
+                    <div class="p-2 bg-blue-100 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-blue-600">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-lg font-bold text-blue-900">下一班发车计划</h3>
+                        <p class="text-xs text-blue-600">根据固定发车间隔自动计算</p>
+                    </div>
+                </div>
+                <div id="dispatch-schedule" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                    <!-- Dispatch schedule items rendered here -->
+                </div>
+            </div>
             
             <div id="vehicles-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <!-- Vehicle Cards Rendered Here -->
@@ -213,6 +231,24 @@
                     <!-- Top stations list -->
                 </div>
             </div>
+
+            <!-- 高峰运力缺口提醒 -->
+            <div id="capacity-gap-section" class="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl shadow-md border-2 border-red-200 p-6 mt-6">
+                <div class="flex items-center gap-3 mb-4 pb-3 border-b border-red-200">
+                    <div class="p-2 bg-red-100 rounded-lg">
+                        <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-red-600">
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+                        </svg>
+                    </div>
+                    <div>
+                        <h3 class="text-xl font-bold text-red-900">高峰运力缺口提醒</h3>
+                        <p class="text-xs text-red-600">基于当前运行车辆与高峰需求对比</p>
+                    </div>
+                </div>
+                <div id="capacity-gap-list" class="space-y-3">
+                    <!-- Capacity gap list rendered here -->
+                </div>
+            </div>
         </section>
 
     </main>
@@ -254,12 +290,34 @@
                     </div>
                     <div class="space-y-2">
                         <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
+                            <span>发车间隔</span>
+                            <span class="text-red-500 text-xs">*</span>
+                            <span class="text-xs text-gray-400 font-normal">(分钟)</span>
+                        </label>
+                        <input type="number" name="interval" required min="1" max="120" value="10"
+                            class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
+                            placeholder="如: 10">
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                    <div class="space-y-2">
+                        <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
                             <span>运营时间</span>
                             <span class="text-red-500 text-xs">*</span>
                         </label>
                         <input type="text" name="time" required 
                             class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
                             placeholder="06:00-22:00">
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
+                            <span>配车数量</span>
+                            <span class="text-xs text-gray-400 font-normal">(用于运力估算)</span>
+                        </label>
+                        <input type="number" name="vehicleCount" min="1" max="50" value="2"
+                            class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
+                            placeholder="如: 2">
                     </div>
                 </div>
 
