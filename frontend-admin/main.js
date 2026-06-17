@@ -49,16 +49,16 @@ if (!window.Storage || typeof window.Storage.init !== 'function') {
 
   const INITIAL_DATA = {
     routes: [
-      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00' },
-      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00' },
-      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00' }
+      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00', interval: 8 },
+      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00', interval: 12 },
+      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00', interval: 15 }
     ],
     vehicles: [
-      { id: 'V-001', routeId: '101', status: 'running' },
-      { id: 'V-002', routeId: '101', status: 'stopped' },
-      { id: 'V-003', routeId: '202', status: 'maintenance' },
-      { id: 'V-004', routeId: '202', status: 'running' },
-      { id: 'V-005', routeId: '303', status: 'running' }
+      { id: 'V-001', routeId: '101', status: 'running', stationIndex: 2, progress: 0.4, lastUpdate: Date.now() - 120000 },
+      { id: 'V-002', routeId: '101', status: 'stopped', stationIndex: 0, progress: 0, lastUpdate: Date.now() },
+      { id: 'V-003', routeId: '202', status: 'maintenance', stationIndex: 0, progress: 0, lastUpdate: Date.now() },
+      { id: 'V-004', routeId: '202', status: 'running', stationIndex: 1, progress: 0.7, lastUpdate: Date.now() - 180000 },
+      { id: 'V-005', routeId: '303', status: 'running', stationIndex: 3, progress: 0.1, lastUpdate: Date.now() - 60000 }
     ]
   };
 
@@ -423,6 +423,126 @@ if (!window.UI) {
       }
     }
   });
+}
+
+if (!window.ScheduleUtils) {
+  window.ScheduleUtils = {
+    parseTimeRange(timeStr) {
+      const [start, end] = timeStr.split('-');
+      const parseTime = (t) => {
+        const [h, m] = t.split(':').map(Number);
+        return h * 60 + m;
+      };
+      return { start: parseTime(start), end: parseTime(end) };
+    },
+
+    minutesToTime(totalMinutes) {
+      const h = Math.floor(totalMinutes / 60) % 24;
+      const m = totalMinutes % 60;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+    },
+
+    getCurrentMinutes() {
+      const now = new Date();
+      return now.getHours() * 60 + now.getMinutes();
+    },
+
+    getNextDeparture(route) {
+      if (!route.interval || !route.time) return null;
+      const { start, end } = this.parseTimeRange(route.time);
+      const now = this.getCurrentMinutes();
+
+      if (now < start) {
+        return { time: this.minutesToTime(start), minutes: start - now, label: '首班车' };
+      }
+      if (now >= end) {
+        return { time: this.minutesToTime(start), minutes: start + 1440 - now, label: '明日首班' };
+      }
+
+      const elapsed = now - start;
+      const intervals = Math.ceil(elapsed / route.interval);
+      const nextMinutes = start + intervals * route.interval;
+
+      if (nextMinutes > end) {
+        return { time: this.minutesToTime(start), minutes: start + 1440 - now, label: '明日首班' };
+      }
+
+      return {
+        time: this.minutesToTime(nextMinutes),
+        minutes: nextMinutes - now,
+        label: '下一班'
+      };
+    },
+
+    getVehicleETA(vehicle, route, targetStationIndex) {
+      if (vehicle.status !== 'running' || !route.stations || !route.interval) return null;
+
+      const stationTravelTime = route.interval / 2;
+      let currentIndex = vehicle.stationIndex || 0;
+      let progress = vehicle.progress || 0;
+
+      const elapsedSinceUpdate = (Date.now() - (vehicle.lastUpdate || Date.now())) / 60000;
+      progress += elapsedSinceUpdate / stationTravelTime;
+
+      while (progress >= 1 && currentIndex < route.stations.length - 1) {
+        progress -= 1;
+        currentIndex += 1;
+      }
+
+      if (targetStationIndex < currentIndex) return null;
+      if (targetStationIndex === currentIndex) {
+        const eta = Math.max(0, Math.ceil((1 - progress) * stationTravelTime));
+        return eta;
+      }
+
+      const remainingStations = targetStationIndex - currentIndex - 1;
+      const eta = Math.ceil((1 - progress) * stationTravelTime + remainingStations * stationTravelTime);
+      return eta;
+    },
+
+    formatMinutes(minutes) {
+      if (minutes < 60) return `${minutes} 分钟`;
+      const h = Math.floor(minutes / 60);
+      const m = minutes % 60;
+      return m > 0 ? `${h} 小时 ${m} 分` : `${h} 小时`;
+    },
+
+    getPeakCapacityGap(routes, vehicles) {
+      const peakHours = [7, 8, 9, 17, 18, 19];
+      const results = [];
+
+      routes.forEach(route => {
+        if (!route.interval || !route.stations) return;
+        const routeVehicles = vehicles.filter(v => v.routeId === route.id);
+        const runningVehicles = routeVehicles.filter(v => v.status === 'running').length;
+        const totalVehicles = routeVehicles.length;
+
+        const { start, end } = this.parseTimeRange(route.time);
+        const peakInterval = Math.max(3, Math.floor(route.interval * 0.6));
+        const totalStations = route.stations.length;
+        const oneWayTime = (totalStations - 1) * (route.interval / 2);
+        const peakNeeded = Math.ceil((oneWayTime * 2) / peakInterval);
+
+        const gap = Math.max(0, peakNeeded - runningVehicles);
+
+        if (gap > 0) {
+          results.push({
+            routeId: route.id,
+            routeStart: route.start,
+            routeEnd: route.end,
+            currentRunning: runningVehicles,
+            totalVehicles: totalVehicles,
+            peakNeeded: peakNeeded,
+            gap: gap,
+            peakInterval: peakInterval,
+            normalInterval: route.interval
+          });
+        }
+      });
+
+      return results.sort((a, b) => b.gap - a.gap);
+    }
+  };
 }
 
 if (!window.CustomSelect) {
@@ -811,9 +931,14 @@ function bindNavEvents() {
                     // 从自定义 Select 获取当前筛选值
                     const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
                     VehiclesModule.render(currentFilter);
+                    VehiclesModule.startAutoRefresh();
                     break;
-                case 'page-stats': StatsModule.render(); break;
-                // page-routes 和 page-stations 的渲染已在 showPage 中处理，避免重复调用
+                case 'page-stats':
+                    StatsModule.render();
+                    VehiclesModule.stopAutoRefresh();
+                    break;
+                default:
+                    VehiclesModule.stopAutoRefresh();
             }
         });
     });
@@ -877,6 +1002,7 @@ function bindModalEvents() {
             start: form.elements['start'].value.trim(),
             end: form.elements['end'].value.trim(),
             time: form.elements['time'].value.trim(),
+            interval: form.elements['interval'].value,
             stationsStr: form.elements['stationsStr'].value
         };
 
@@ -919,6 +1045,14 @@ function bindModalEvents() {
             return;
         }
 
+        // 校验发车间隔：必须是1-120之间的数字
+        const intervalNum = parseInt(formData.interval);
+        if (!intervalNum || intervalNum < 1 || intervalNum > 120) {
+            window.UI.showToast('发车间隔必须是 1-120 分钟之间的数字', 'error');
+            form.elements['interval'].focus();
+            return;
+        }
+
         if(RoutesModule.handleSave(formData)) {
             closeModal();
         }
@@ -938,6 +1072,7 @@ function bindModalEvents() {
         form.elements['start'].value = route.start;
         form.elements['end'].value = route.end;
         form.elements['time'].value = route.time;
+        form.elements['interval'].value = route.interval || 10;
         // 将站点数组转换为逗号分隔的字符串：使用 join(', ') 方法连接数组元素
         form.elements['stationsStr'].value = route.stations.join(', ');
 

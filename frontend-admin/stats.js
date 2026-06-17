@@ -46,6 +46,8 @@ export const StatsModule = {
       avgStations
     });
 
+    this.renderPeakGap(routes, vehicles);
+
     // 渲染图标（延迟确保 DOM 已更新）
     setTimeout(() => {
       const iconStatRoute = document.getElementById('icon-stat-route');
@@ -117,6 +119,101 @@ export const StatsModule = {
         </div>
       `;
     }
+  },
+
+  renderPeakGap(routes, vehicles) {
+    const container = document.getElementById('stat-peak-gap');
+    if (!container) return;
+
+    const peakGaps = window.ScheduleUtils.getPeakCapacityGap(routes, vehicles);
+    const totalGap = peakGaps.reduce((sum, g) => sum + g.gap, 0);
+
+    if (peakGaps.length === 0) {
+      container.innerHTML = `
+        <div class="bg-gradient-to-br from-emerald-50 to-green-50 rounded-xl p-6 border-2 border-emerald-200 shadow-md">
+          <div class="flex items-center gap-3 mb-4">
+            <div class="p-2 bg-emerald-100 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-emerald-600">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-emerald-900">高峰运力评估</h3>
+              <p class="text-xs text-emerald-600">早高峰 7:00-9:00 / 晚高峰 17:00-19:00</p>
+            </div>
+          </div>
+          <div class="flex items-center gap-4">
+            <div class="flex-1 text-center p-4 bg-white/60 rounded-lg border border-emerald-100">
+              <div class="text-3xl font-bold text-emerald-700">0</div>
+              <div class="text-xs text-emerald-600 font-medium mt-1">运力缺口</div>
+            </div>
+            <div class="text-emerald-700 font-semibold text-sm">
+              当前运力充足，各线路均可满足高峰时段需求
+            </div>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    container.innerHTML = `
+      <div class="bg-gradient-to-br from-red-50 to-orange-50 rounded-xl p-6 border-2 border-red-200 shadow-md">
+        <div class="flex items-center justify-between mb-4">
+          <div class="flex items-center gap-3">
+            <div class="p-2 bg-red-100 rounded-lg">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-red-600">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 9v3.75m-9.303 3.376c-.866 1.5.217 3.374 1.948 3.374h14.71c1.73 0 2.813-1.874 1.948-3.374L13.949 3.378c-.866-1.5-3.032-1.5-3.898 0L2.697 16.126ZM12 15.75h.007v.008H12v-.008Z" />
+              </svg>
+            </div>
+            <div>
+              <h3 class="text-lg font-bold text-red-900">高峰运力缺口提醒</h3>
+              <p class="text-xs text-red-600">早高峰 7:00-9:00 / 晚高峰 17:00-19:00</p>
+            </div>
+          </div>
+          <div class="text-right">
+            <div class="text-3xl font-bold text-red-600">${totalGap}</div>
+            <div class="text-xs text-red-500 font-medium">辆缺口</div>
+          </div>
+        </div>
+        <div class="space-y-3">
+          ${peakGaps.map(gap => `
+            <div class="bg-white/70 rounded-lg p-4 border border-red-100">
+              <div class="flex items-center justify-between mb-2">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-red-800">${gap.routeId}路</span>
+                  <span class="text-xs text-gray-500">${gap.routeStart} → ${gap.routeEnd}</span>
+                </div>
+                <div class="flex items-center gap-1">
+                  <span class="text-red-600 font-bold text-lg">${gap.gap}</span>
+                  <span class="text-xs text-red-500">辆缺口</span>
+                </div>
+              </div>
+              <div class="flex items-center justify-between text-xs mb-2">
+                <span class="text-gray-600">当前运行: <span class="font-semibold text-gray-800">${gap.currentRunning}</span> / ${gap.totalVehicles} 辆</span>
+                <span class="text-gray-600">高峰需要: <span class="font-semibold text-red-700">${gap.peakNeeded}</span> 辆</span>
+              </div>
+              <div class="w-full bg-red-100 rounded-full h-2">
+                <div class="bg-red-500 h-2 rounded-full transition-all" style="width: ${Math.min(100, (gap.currentRunning / gap.peakNeeded) * 100)}%"></div>
+              </div>
+              <div class="flex items-center justify-between mt-2 text-xs text-gray-500">
+                <span>平峰间隔 ${gap.normalInterval} 分钟</span>
+                <span>高峰需压缩至 ${gap.peakInterval} 分钟</span>
+              </div>
+            </div>
+          `).join('')}
+        </div>
+        <div class="mt-4 p-3 bg-white/50 rounded-lg border border-red-100">
+          <div class="flex items-start gap-2">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 text-amber-600 flex-shrink-0 mt-0.5">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M11.25 11.25l.041-.02a.75.75 0 0 1 1.063.852l-.708 2.836a.75.75 0 0 0 1.063.853l.041-.021M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Zm-9-3.75h.008v.008H12V8.25Z" />
+            </svg>
+            <div class="text-xs text-gray-600">
+              <span class="font-semibold text-gray-700">建议：</span>高峰时段增加运营车辆或调整发车间隔，缓解运力压力。
+            </div>
+          </div>
+        </div>
+      </div>
+    `;
   },
 
   renderStatCards(data) {

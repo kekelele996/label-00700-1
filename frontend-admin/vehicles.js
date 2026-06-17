@@ -7,11 +7,15 @@
 
 // ========== 车辆调度模块 ==========
 export const VehiclesModule = {
+  refreshTimer: null,
+
   render(filterStatus = 'all') {
     const vehicles = window.Storage.getVehicles();
     const routes = window.Storage.getRoutes();
     const listEl = document.getElementById('vehicles-list');
     const routeMap = Object.fromEntries(routes.map(r => [r.id, r]));
+
+    this.renderNextDepartures(routes);
 
     let filteredVehicles = vehicles;
     if (filterStatus !== 'all') {
@@ -29,27 +33,35 @@ export const VehiclesModule = {
     }
 
     listEl.innerHTML = filteredVehicles.map(vehicle => {
-      const route = routeMap[vehicle.routeId] || { start: '未知', end: '未知' };
+      const route = routeMap[vehicle.routeId] || { start: '未知', end: '未知', stations: [] };
       let statusText = '未知';
-      
+
       switch(vehicle.status) {
-        case 'running': 
-          statusText = '运行中'; 
+        case 'running':
+          statusText = '运行中';
           break;
-        case 'stopped': 
-          statusText = '已停运'; 
+        case 'stopped':
+          statusText = '已停运';
           break;
-        case 'maintenance': 
-          statusText = '维修中'; 
+        case 'maintenance':
+          statusText = '维修中';
           break;
       }
 
-      const topBarColor = vehicle.status === 'running' 
-        ? 'from-green-500 via-green-400 to-green-500' 
-        : (vehicle.status === 'stopped' 
-          ? 'from-gray-400 via-gray-300 to-gray-400' 
+      const topBarColor = vehicle.status === 'running'
+        ? 'from-green-500 via-green-400 to-green-500'
+        : (vehicle.status === 'stopped'
+          ? 'from-gray-400 via-gray-300 to-gray-400'
           : 'from-orange-500 via-orange-400 to-orange-500');
-      
+
+      const currentStation = vehicle.status === 'running' && route.stations && route.stations[vehicle.stationIndex]
+        ? route.stations[vehicle.stationIndex]
+        : '始发站待发';
+      const progressPercent = vehicle.status === 'running' ? Math.round((vehicle.progress || 0) * 100) : 0;
+      const nextStation = vehicle.status === 'running' && route.stations && route.stations[vehicle.stationIndex + 1]
+        ? route.stations[vehicle.stationIndex + 1]
+        : null;
+
       return `
       <div class="card card-hover flex flex-col justify-between h-full p-5 relative overflow-hidden border-l-4 ${vehicle.status === 'running' ? 'border-l-green-500' : (vehicle.status === 'stopped' ? 'border-l-gray-400' : 'border-l-orange-500')}">
         <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBarColor}"></div>
@@ -64,6 +76,26 @@ export const VehiclesModule = {
             <span class="text-gray-400 text-sm">→</span>
             <span class="text-xs text-gray-600 flex-1 truncate">${route.start} - ${route.end}</span>
           </div>
+          ${vehicle.status === 'running' ? `
+          <div class="mb-4">
+            <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+              </svg>
+              当前位置
+            </div>
+            <div class="bg-green-50 border border-green-200 rounded-lg p-3">
+              <div class="flex items-center justify-between mb-2">
+                <span class="text-sm font-bold text-green-800 truncate max-w-[180px]" title="${currentStation}">${currentStation}</span>
+                ${nextStation ? `<span class="text-xs text-gray-500">→ ${nextStation}</span>` : '<span class="text-xs text-gray-500">终点站</span>'}
+              </div>
+              <div class="w-full bg-green-200 rounded-full h-1.5">
+                <div class="bg-green-500 h-1.5 rounded-full transition-all" style="width: ${progressPercent}%"></div>
+              </div>
+            </div>
+          </div>
+          ` : ''}
           <div class="mb-4">
             <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
@@ -86,11 +118,104 @@ export const VehiclesModule = {
     }).join('');
   },
 
+  renderNextDepartures(routes) {
+    const container = document.getElementById('schedule-next-departures');
+    if (!container) return;
+
+    if (!routes || routes.length === 0) {
+      container.innerHTML = '';
+      return;
+    }
+
+    const departures = routes.map(route => {
+      const next = window.ScheduleUtils.getNextDeparture(route);
+      const runningCount = window.Storage.getVehicles().filter(v => v.routeId === route.id && v.status === 'running').length;
+      return { route, next, runningCount };
+    }).sort((a, b) => {
+      if (!a.next) return 1;
+      if (!b.next) return -1;
+      return a.next.minutes - b.next.minutes;
+    });
+
+    container.innerHTML = `
+      <div class="bg-gradient-to-br from-blue-50 to-cyan-50 rounded-xl p-5 border border-blue-200 shadow-md">
+        <div class="flex items-center gap-2 mb-4">
+          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-5 h-5 text-blue-600">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+          </svg>
+          <h3 class="text-lg font-bold text-blue-900">下一班发车提示</h3>
+          <span class="text-xs text-blue-600 bg-blue-100 px-2 py-0.5 rounded-full font-medium">每 30 秒自动刷新</span>
+        </div>
+        <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+          ${departures.map(item => {
+            const { route, next, runningCount } = item;
+            if (!next) {
+              return `
+                <div class="bg-white/70 rounded-lg p-4 border border-blue-100">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="font-bold text-blue-800">${route.id}路</span>
+                    <span class="text-xs text-gray-500">${route.start} → ${route.end}</span>
+                  </div>
+                  <div class="text-sm text-gray-500">暂无发车计划</div>
+                </div>
+              `;
+            }
+            const isUrgent = next.minutes <= 5;
+            return `
+              <div class="bg-white rounded-lg p-4 border ${isUrgent ? 'border-amber-300 shadow-md' : 'border-blue-100'} transition-all ${isUrgent ? 'bg-gradient-to-r from-amber-50 to-yellow-50' : ''}">
+                <div class="flex items-center justify-between mb-2">
+                  <span class="font-bold text-blue-800">${route.id}路</span>
+                  <span class="text-xs ${isUrgent ? 'text-amber-600 font-bold' : 'text-blue-600'} font-medium">
+                    ${next.label}
+                  </span>
+                </div>
+                <div class="flex items-baseline gap-2 mb-2">
+                  <span class="text-2xl font-bold ${isUrgent ? 'text-amber-600' : 'text-blue-700'}">${next.minutes}</span>
+                  <span class="text-sm text-gray-600">分钟后 (${next.time})</span>
+                </div>
+                <div class="flex items-center justify-between text-xs text-gray-500">
+                  <span>间隔 ${route.interval} 分钟</span>
+                  <span class="flex items-center gap-1">
+                    <span class="w-1.5 h-1.5 rounded-full ${runningCount > 0 ? 'bg-green-500' : 'bg-gray-400'}"></span>
+                    在线 ${runningCount} 辆
+                  </span>
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      </div>
+    `;
+  },
+
+  startAutoRefresh() {
+    this.stopAutoRefresh();
+    this.refreshTimer = setInterval(() => {
+      const pageVehicles = document.getElementById('page-vehicles');
+      if (pageVehicles && !pageVehicles.classList.contains('hidden')) {
+        const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
+        this.render(currentFilter);
+      }
+    }, 30000);
+  },
+
+  stopAutoRefresh() {
+    if (this.refreshTimer) {
+      clearInterval(this.refreshTimer);
+      this.refreshTimer = null;
+    }
+  },
+
   updateStatus(id, newStatus) {
     const vehicles = window.Storage.getVehicles();
     const target = vehicles.find(v => v.id === id);
     if (target && target.status !== newStatus) {
       target.status = newStatus;
+      if (newStatus === 'running') {
+        target.stationIndex = target.stationIndex || 0;
+        target.progress = target.progress || 0;
+        target.lastUpdate = Date.now();
+      }
       window.Storage.saveVehicles(vehicles);
       window.UI.showToast(`车辆 ${id} 状态更新为 ${newStatus === 'running' ? '运行中' : (newStatus === 'stopped' ? '已停运' : '维修中')}`);
       const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
