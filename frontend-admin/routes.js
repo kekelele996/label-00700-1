@@ -54,7 +54,7 @@ const UI = {
       cancelText: options.cancelText || '取消',
       type: options.type || 'warning',
       onConfirm: onConfirm,
-      onCancel: options.onCancel || (() => {})
+      onCancel: options.onCancel || (() => { })
     });
   },
   alert(message, options = {}) {
@@ -65,14 +65,14 @@ const UI = {
       confirmText: options.confirmText || '确定',
       type: options.type || 'info',
       showCancel: false,
-      onConfirm: options.onConfirm || (() => {})
+      onConfirm: options.onConfirm || (() => { })
     });
   },
   showPage(pageId) {
     document.querySelectorAll('.page-section').forEach(el => el.classList.add('hidden'));
     document.getElementById(pageId).classList.remove('hidden');
     document.querySelectorAll('.nav-btn').forEach(btn => {
-      if(btn.dataset.target === pageId) {
+      if (btn.dataset.target === pageId) {
         btn.classList.add('bg-white/20', 'text-white', 'shadow-md');
         btn.classList.remove('text-blue-100', 'hover:bg-white/10');
       } else {
@@ -142,7 +142,7 @@ export const RoutesModule = {
        * searchKeyword.toLowerCase() // "火车站" => "火车站"（中文不受影响）
        */
       const keyword = searchKeyword.toLowerCase();
-      
+
       /**
        * 过滤线路：使用 filter() 方法筛选出匹配搜索关键词的线路
        * 
@@ -296,7 +296,7 @@ export const RoutesModule = {
       const highlight = (text) => {
         // 如果没有搜索关键词，直接返回原文本，避免不必要的处理
         if (!searchKeyword.trim()) return text;
-        
+
         /**
          * 创建正则表达式：用于匹配搜索关键词
          * 
@@ -311,7 +311,7 @@ export const RoutesModule = {
          * - 文本 "火车站到火车东站" => 匹配两次："火车"（在"火车站"中）和"火车"（在"火车东站"中）
          */
         const regex = new RegExp(`(${searchKeyword})`, 'gi');
-        
+
         /**
          * 替换匹配的关键词（不添加任何样式）
          * 
@@ -335,6 +335,7 @@ export const RoutesModule = {
           <div class="flex items-center gap-2 mb-4 flex-wrap">
             <span class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-3 py-1.5 rounded-lg font-bold text-base shadow-lg border border-blue-800/20 max-w-[120px] truncate" title="${route.id}路">${highlight(route.id)}路</span>
             <span class="text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200 font-semibold">${route.time}</span>
+            <span class="text-xs text-green-700 bg-green-100 px-2.5 py-1 rounded-lg border border-green-200 font-semibold">间隔 ${route.interval || 10} 分钟</span>
           </div>
           <div class="flex items-center gap-2 text-gray-800 font-semibold mb-4 bg-gradient-to-r from-green-50 to-blue-50 p-2.5 rounded-lg border border-green-100">
             <span class="w-2.5 h-2.5 rounded-full bg-green-500 shadow-sm"></span>
@@ -433,6 +434,7 @@ export const RoutesModule = {
       start: formData.start,
       end: formData.end,
       time: formData.time,
+      interval: formData.interval || 10,
       stations: stations
     };
 

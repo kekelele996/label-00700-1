@@ -7,6 +7,8 @@
 
 // ========== 站点查询模块 ==========
 export const StationsModule = {
+  STATION_TIME: 3,
+
   render() {
     document.getElementById('station-results').innerHTML = `
       <div class="col-span-full text-center py-16 bg-gradient-to-br from-gray-50 to-white rounded-lg border-2 border-dashed border-gray-300 shadow-inner">
@@ -20,8 +22,88 @@ export const StationsModule = {
   highlight(text, keyword) {
     if (!keyword.trim()) return text;
     const regex = new RegExp(`(${keyword})`, 'gi');
-    // 移除高亮样式，直接返回匹配的文本（不添加任何样式）
     return text.replace(regex, '$1');
+  },
+
+  getMinutesToStation(vehicle, route, targetStationIndex) {
+    if (vehicle.status !== 'running') return null;
+
+    const position = window.VehiclesModule.getVehiclePosition(vehicle, route);
+    const stations = route.stations;
+    const stationTime = this.STATION_TIME;
+
+    let currentIdx = position.stationIndex;
+    let direction = position.direction;
+    const progress = position.progress;
+
+    let totalMinutes = 0;
+    const remainingThisStation = (1 - progress) * stationTime;
+
+    if (direction === 'forward' && targetStationIndex >= currentIdx) {
+      const stationsToGo = targetStationIndex - currentIdx;
+      if (stationsToGo === 0) {
+        return 0;
+      }
+      totalMinutes = remainingThisStation + (stationsToGo - 1) * stationTime;
+      return totalMinutes;
+    }
+
+    if (direction === 'backward' && targetStationIndex <= currentIdx) {
+      const stationsToGo = currentIdx - targetStationIndex;
+      if (stationsToGo === 0) {
+        return 0;
+      }
+      totalMinutes = remainingThisStation + (stationsToGo - 1) * stationTime;
+      return totalMinutes;
+    }
+
+    if (direction === 'forward') {
+      const toEnd = stations.length - 1 - currentIdx;
+      const afterTurn = stations.length - 1 - targetStationIndex;
+      totalMinutes = remainingThisStation + (toEnd - 1) * stationTime + afterTurn * stationTime;
+      return totalMinutes;
+    }
+
+    if (direction === 'backward') {
+      const toStart = currentIdx;
+      const afterTurn = targetStationIndex;
+      totalMinutes = remainingThisStation + (toStart - 1) * stationTime + afterTurn * stationTime;
+      return totalMinutes;
+    }
+
+    return null;
+  },
+
+  getEstimatedArrival(route, stationIndex) {
+    const vehicles = window.Storage.getVehicles();
+    const runningVehicles = vehicles.filter(v => v.routeId === route.id && v.status === 'running');
+
+    if (runningVehicles.length === 0) {
+      return {
+        minutes: -1,
+        type: 'no_vehicle',
+        busCount: 0
+      };
+    }
+
+    const arrivalTimes = runningVehicles
+      .map(v => this.getMinutesToStation(v, route, stationIndex))
+      .filter(m => m !== null && m >= 0)
+      .sort((a, b) => a - b);
+
+    if (arrivalTimes.length === 0) {
+      return {
+        minutes: -1,
+        type: 'no_vehicle',
+        busCount: 0
+      };
+    }
+
+    return {
+      minutes: Math.max(0, Math.round(arrivalTimes[0])),
+      type: 'running',
+      busCount: arrivalTimes.length
+    };
   },
 
   search(keyword) {
@@ -50,9 +132,27 @@ export const StationsModule = {
     }
 
     resultsContainer.innerHTML = matchedRoutes.map(route => {
-      const estimatedTime = Math.floor(Math.random() * 15) + 1;
+      const matchedStationIndex = route.stations.findIndex(s => s.toLowerCase().includes(keyword.toLowerCase()));
+      const matchedStation = route.stations[matchedStationIndex];
+      const estimated = this.getEstimatedArrival(route, matchedStationIndex);
       const activeBusCount = vehicles.filter(v => v.routeId === route.id && v.status === 'running').length;
-      const matchedStation = route.stations.find(s => s.toLowerCase().includes(keyword.toLowerCase()));
+
+      let estimatedText = '';
+      let estimatedClass = '';
+
+      if (estimated.type === 'no_vehicle') {
+        estimatedText = '暂无车辆';
+        estimatedClass = 'text-gray-500';
+      } else if (estimated.minutes <= 1) {
+        estimatedText = '即将到站';
+        estimatedClass = 'text-red-600';
+      } else if (estimated.minutes <= 5) {
+        estimatedText = `${estimated.minutes} 分钟`;
+        estimatedClass = 'text-orange-600';
+      } else {
+        estimatedText = `${estimated.minutes} 分钟`;
+        estimatedClass = 'text-blue-700';
+      }
 
       return `
       <div class="card card-hover flex flex-col justify-between h-full p-5 relative overflow-hidden border-l-4 border-l-blue-500">
@@ -64,7 +164,7 @@ export const StationsModule = {
               <span class="text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200 font-semibold max-w-[200px] truncate" title="开往 ${route.end}">开往 ${this.highlight(route.end, keyword)}</span>
             </div>
             <div class="text-right bg-gradient-to-br from-blue-50 to-cyan-50 px-4 py-3 rounded-lg border border-blue-200 shadow-sm">
-              <div class="text-3xl font-bold text-blue-700">${estimatedTime}<span class="text-base font-normal text-gray-600 ml-1">分钟</span></div>
+              <div class="text-3xl font-bold ${estimatedClass}">${estimatedText}</div>
               <div class="text-xs text-gray-500 font-medium mt-1">预计到站</div>
             </div>
           </div>
@@ -79,13 +179,14 @@ export const StationsModule = {
           <div class="mb-4">
             <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
-                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c.317-.159.69-.159 1.006 0l4.994 2.497c.317.159.69.159 1.006 0Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 6.75V15m6-6v8.25m.503 3.498 4.875-2.437c.381-.19.622-.58.622-1.006V4.82c0-.836-.88-1.38-1.628-1.006l-3.869 1.934c-.317.159-.69.159-1.006 0L9.503 3.252a1.125 1.125 0 0 0-1.006 0L3.622 5.689C3.24 5.88 3 6.27 3 6.695V19.18c0 .836.88 1.38 1.628 1.006l3.869-1.934c-.317.159-.69.159 1.006 0l4.994 2.497c.317.159.69.159 1.006 0Z" />
               </svg>
               线路信息
             </div>
             <div class="flex flex-wrap gap-1.5">
               <span class="bg-blue-100 text-blue-800 px-2 py-1 rounded-md text-xs border border-blue-200 font-medium max-w-[280px] truncate" title="${route.start} → ${route.end}">${this.highlight(route.start, keyword)} → ${this.highlight(route.end, keyword)}</span>
               <span class="bg-gray-100 text-gray-600 px-2 py-1 rounded-md text-xs border border-gray-200 font-medium">${route.time}</span>
+              <span class="bg-green-100 text-green-800 px-2 py-1 rounded-md text-xs border border-green-200 font-medium">间隔 ${route.interval || 10} 分钟</span>
             </div>
           </div>
         </div>
@@ -99,7 +200,7 @@ export const StationsModule = {
             <span class="text-gray-500">辆</span>
           </div>
           <div class="text-xs text-gray-500 font-medium">
-            ${route.stations.length} 个站点
+            第 ${matchedStationIndex + 1} / ${route.stations.length} 站
           </div>
         </div>
       </div>
