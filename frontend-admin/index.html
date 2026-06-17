@@ -210,7 +210,18 @@
                     <h3 class="text-xl font-bold text-gray-800">热门站点 TOP 3</h3>
                 </div>
                 <div id="stat-top-stations" class="space-y-3">
-                    <!-- Top stations list -->
+                </div>
+            </div>
+
+            <!-- 高峰运力缺口提醒 -->
+            <div class="bg-gradient-to-br from-gray-50 to-white rounded-xl shadow-md border-2 border-gray-200 p-6 mt-6">
+                <div class="flex items-center gap-3 mb-4 pb-3 border-b border-gray-200">
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-orange-500">
+                        <path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.177 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" clip-rule="evenodd" />
+                    </svg>
+                    <h3 class="text-xl font-bold text-gray-800">高峰运力监控</h3>
+                </div>
+                <div id="stat-peak-alerts">
                 </div>
             </div>
         </section>
@@ -282,6 +293,17 @@
                             class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
                             placeholder="请输入终点站名称">
                     </div>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
+                        <span>发车间隔（分钟）</span>
+                        <span class="text-red-500 text-xs">*</span>
+                    </label>
+                    <input type="number" name="interval" required min="1" max="120"
+                        class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
+                        placeholder="如: 10" value="10">
+                    <p class="text-xs text-gray-400 mt-1">建议高峰期5-10分钟，平峰期15-20分钟</p>
                 </div>
 
                 <div class="space-y-2">

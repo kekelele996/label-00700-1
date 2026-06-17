@@ -2,10 +2,6 @@
  * 车辆调度模块
  */
 
-// Storage 和 UI 对象由 main.js 统一管理，此处直接使用全局对象 window.Storage
-// 注意：由于 ES6 模块加载顺序，直接使用 window.Storage，而不是创建本地常量
-
-// ========== 车辆调度模块 ==========
 export const VehiclesModule = {
   render(filterStatus = 'all') {
     const vehicles = window.Storage.getVehicles();
@@ -29,7 +25,7 @@ export const VehiclesModule = {
     }
 
     listEl.innerHTML = filteredVehicles.map(vehicle => {
-      const route = routeMap[vehicle.routeId] || { start: '未知', end: '未知' };
+      const route = routeMap[vehicle.routeId] || { start: '未知', end: '未知', interval: 10, stations: [] };
       let statusText = '未知';
       
       switch(vehicle.status) {
@@ -49,7 +45,17 @@ export const VehiclesModule = {
         : (vehicle.status === 'stopped' 
           ? 'from-gray-400 via-gray-300 to-gray-400' 
           : 'from-orange-500 via-orange-400 to-orange-500');
-      
+
+      const nextDeparture = this._calcNextDeparture(vehicle, route);
+      const currentIdx = vehicle.currentStationIndex || 0;
+      const stationOptions = (route.stations || []).map((s, i) =>
+        `<option value="${i}" ${i === currentIdx ? 'selected' : ''}>${s}</option>`
+      ).join('');
+
+      const currentStationName = (route.stations && route.stations[currentIdx])
+        ? route.stations[currentIdx]
+        : '未知';
+
       return `
       <div class="card card-hover flex flex-col justify-between h-full p-5 relative overflow-hidden border-l-4 ${vehicle.status === 'running' ? 'border-l-green-500' : (vehicle.status === 'stopped' ? 'border-l-gray-400' : 'border-l-orange-500')}">
         <div class="absolute top-0 left-0 right-0 h-1 bg-gradient-to-r ${topBarColor}"></div>
@@ -64,6 +70,30 @@ export const VehiclesModule = {
             <span class="text-gray-400 text-sm">→</span>
             <span class="text-xs text-gray-600 flex-1 truncate">${route.start} - ${route.end}</span>
           </div>
+          ${nextDeparture ? `
+          <div class="mb-4 bg-gradient-to-r from-indigo-50 to-blue-50 p-3 rounded-lg border border-indigo-200">
+            <div class="flex items-center gap-2 mb-1">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 text-indigo-600">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+              <span class="text-xs font-semibold text-indigo-700">下一班发车</span>
+            </div>
+            <div class="text-lg font-bold text-indigo-800">${nextDeparture.timeStr}</div>
+            <div class="text-xs text-indigo-600 mt-0.5">${nextDeparture.countdown}</div>
+          </div>` : ''}
+          <div class="mb-4">
+            <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M15 10.5a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1 1 15 0Z" />
+              </svg>
+              当前位置
+            </div>
+            <select onchange="window.updateVehiclePosition('${vehicle.id}', this.value)"
+              class="w-full border border-gray-200 rounded-lg px-3 py-2 text-sm focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none bg-white hover:border-gray-300 transition-all shadow-sm">
+              ${stationOptions || '<option>无站点数据</option>'}
+            </select>
+          </div>
           <div class="mb-4">
             <div class="text-xs font-semibold text-gray-600 mb-2 flex items-center gap-1">
               <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
@@ -73,6 +103,7 @@ export const VehiclesModule = {
             </div>
             <div class="flex flex-wrap gap-1.5">
               <span class="px-2 py-1 rounded-md text-xs border font-medium ${vehicle.status === 'running' ? 'bg-green-100 text-green-800 border-green-200' : (vehicle.status === 'stopped' ? 'bg-gray-100 text-gray-800 border-gray-200' : 'bg-orange-100 text-orange-800 border-orange-200')}">${statusText}</span>
+              <span class="px-2 py-1 rounded-md text-xs border font-medium bg-cyan-50 text-cyan-700 border-cyan-200">间隔${route.interval || 10}分钟</span>
             </div>
           </div>
         </div>
@@ -86,6 +117,36 @@ export const VehiclesModule = {
     }).join('');
   },
 
+  _calcNextDeparture(vehicle, route) {
+    if (!route || !route.time || !route.interval) return null;
+
+    const parts = route.time.split('-');
+    if (parts.length !== 2) return null;
+
+    const now = new Date();
+    const [startH, startM] = parts[0].split(':').map(Number);
+    const [endH, endM] = parts[1].split(':').map(Number);
+    const startMinutes = startH * 60 + startM;
+    const endMinutes = endH * 60 + endM;
+    const nowMinutes = now.getHours() * 60 + now.getMinutes();
+
+    if (nowMinutes < startMinutes || nowMinutes > endMinutes) return null;
+
+    const interval = route.interval;
+    const elapsed = nowMinutes - startMinutes;
+    const nextSlot = startMinutes + Math.ceil(elapsed / interval) * interval;
+
+    if (nextSlot > endMinutes) return null;
+
+    const nextH = Math.floor(nextSlot / 60);
+    const nextM = nextSlot % 60;
+    const timeStr = `${String(nextH).padStart(2, '0')}:${String(nextM).padStart(2, '0')}`;
+    const diffMin = nextSlot - nowMinutes;
+    const countdown = diffMin <= 0 ? '即将发车' : `${diffMin}分钟后`;
+
+    return { timeStr, countdown, diffMin };
+  },
+
   updateStatus(id, newStatus) {
     const vehicles = window.Storage.getVehicles();
     const target = vehicles.find(v => v.id === id);
@@ -95,6 +156,21 @@ export const VehiclesModule = {
       window.UI.showToast(`车辆 ${id} 状态更新为 ${newStatus === 'running' ? '运行中' : (newStatus === 'stopped' ? '已停运' : '维修中')}`);
       const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
       this.render(currentFilter);
+    }
+  },
+
+  updatePosition(id, newIndex) {
+    const vehicles = window.Storage.getVehicles();
+    const target = vehicles.find(v => v.id === id);
+    if (target) {
+      target.currentStationIndex = parseInt(newIndex, 10);
+      window.Storage.saveVehicles(vehicles);
+      const routes = window.Storage.getRoutes();
+      const route = routes.find(r => r.id === target.routeId);
+      const stationName = route && route.stations[target.currentStationIndex]
+        ? route.stations[target.currentStationIndex]
+        : '未知';
+      window.UI.showToast(`车辆 ${id} 位置更新为: ${stationName}`);
     }
   }
 };

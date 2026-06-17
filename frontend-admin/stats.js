@@ -2,15 +2,11 @@
  * 数据统计模块
  */
 
-// Storage 对象由 main.js 统一管理，此处直接使用全局对象 window.Storage
-// 注意：由于 ES6 模块加载顺序，直接使用 window.Storage，而不是创建本地常量
-
 export const StatsModule = {
   render() {
     const routes = window.Storage.getRoutes();
     const vehicles = window.Storage.getVehicles();
 
-    // 1. 基础统计
     const totalRoutes = routes.length;
     const totalVehicles = vehicles.length;
     const activeVehicles = vehicles.filter(v => v.status === 'running').length;
@@ -18,12 +14,10 @@ export const StatsModule = {
     const maintenanceVehicles = vehicles.filter(v => v.status === 'maintenance').length;
     const activeRate = totalVehicles > 0 ? Math.round((activeVehicles / totalVehicles) * 100) : 0;
 
-    // 计算平均站点数
     const avgStations = routes.length > 0
       ? Math.round(routes.reduce((sum, r) => sum + r.stations.length, 0) / routes.length)
       : 0;
 
-    // 2. 计算热门站点 (出现频率最高的站点)
     const stationCounts = {};
     routes.forEach(r => {
       r.stations.forEach(s => {
@@ -35,7 +29,6 @@ export const StatsModule = {
       .sort((a, b) => b[1] - a[1])
       .slice(0, 3);
 
-    // 渲染 DOM - 使用新的卡片结构
     this.renderStatCards({
       totalRoutes,
       totalVehicles,
@@ -46,7 +39,6 @@ export const StatsModule = {
       avgStations
     });
 
-    // 渲染图标（延迟确保 DOM 已更新）
     setTimeout(() => {
       const iconStatRoute = document.getElementById('icon-stat-route');
       const iconStatBus = document.getElementById('icon-stat-bus');
@@ -66,7 +58,6 @@ export const StatsModule = {
     const topStationsEl = document.getElementById('stat-top-stations');
     if (topStations.length > 0) {
       topStationsEl.innerHTML = topStations.map((item, index) => {
-        // 使用不同颜色系
         const rankColors = [
           {
             bg: 'bg-gradient-to-br from-blue-50 to-blue-100',
@@ -117,12 +108,135 @@ export const StatsModule = {
         </div>
       `;
     }
+
+    this.renderPeakAlerts(routes, vehicles);
+  },
+
+  _isPeakHour() {
+    const now = new Date();
+    const h = now.getHours();
+    const m = now.getMinutes();
+    const t = h * 60 + m;
+    return (t >= 7 * 60 && t <= 9 * 60) || (t >= 17 * 60 && t <= 19 * 60);
+  },
+
+  renderPeakAlerts(routes, vehicles) {
+    const container = document.getElementById('stat-peak-alerts');
+    if (!container) return;
+
+    const isPeak = this._isPeakHour();
+    const HIGH_FREQ_THRESHOLD = 8;
+    const alerts = [];
+    const normalRoutes = [];
+
+    routes.forEach(route => {
+      const runningOnRoute = vehicles.filter(v => v.routeId === route.id && v.status === 'running').length;
+      const totalOnRoute = vehicles.filter(v => v.routeId === route.id).length;
+      const interval = route.interval || 10;
+      const requiredMin = isPeak
+        ? (interval <= HIGH_FREQ_THRESHOLD ? 3 : 2)
+        : (interval <= HIGH_FREQ_THRESHOLD ? 2 : 1);
+
+      const item = {
+        routeId: route.id,
+        routeStart: route.start,
+        routeEnd: route.end,
+        interval,
+        running: runningOnRoute,
+        total: totalOnRoute,
+        required: requiredMin
+      };
+
+      if (runningOnRoute < requiredMin) {
+        item.gap = requiredMin - runningOnRoute;
+        item.severity = item.gap >= 2 ? 'high' : 'medium';
+        alerts.push(item);
+      } else {
+        normalRoutes.push(item);
+      }
+    });
+
+    let html = '';
+
+    if (isPeak) {
+      html += `
+        <div class="flex items-center gap-2 mb-3 px-1">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-4 h-4 text-red-500 flex-shrink-0">
+            <path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.177 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" clip-rule="evenodd" />
+          </svg>
+          <span class="text-xs font-bold text-red-600">当前为高峰时段，运力需求更高</span>
+        </div>`;
+    }
+
+    if (alerts.length > 0) {
+      html += `
+        <div class="flex items-center gap-2 mb-3">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5 text-red-500 flex-shrink-0">
+            <path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.177 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" clip-rule="evenodd" />
+          </svg>
+          <span class="text-sm font-bold text-red-700">运力缺口提醒</span>
+          <span class="text-xs bg-red-100 text-red-700 px-2 py-0.5 rounded-full font-semibold">${alerts.length}条线路</span>
+        </div>
+        <div class="space-y-2">
+          ${alerts.map(a => {
+            const severityClass = a.severity === 'high'
+              ? 'bg-red-50 border-red-300 text-red-800'
+              : 'bg-amber-50 border-amber-300 text-amber-800';
+            const badgeClass = a.severity === 'high'
+              ? 'bg-red-500 text-white'
+              : 'bg-amber-500 text-white';
+            const label = a.severity === 'high' ? '严重' : '注意';
+
+            return `
+            <div class="flex items-center justify-between p-3 rounded-lg border ${severityClass}">
+              <div class="flex items-center gap-3">
+                <span class="px-2 py-0.5 rounded text-xs font-bold ${badgeClass}">${label}</span>
+                <div>
+                  <span class="font-bold text-sm">${a.routeId}路</span>
+                  <span class="text-xs ml-1 opacity-80">${a.routeStart}→${a.routeEnd}</span>
+                </div>
+              </div>
+              <div class="text-right">
+                <div class="text-xs">运行 <span class="font-bold">${a.running}</span>/<span class="font-bold">${a.required}</span> 辆</div>
+                <div class="text-xs font-semibold mt-0.5">缺 ${a.gap} 辆 · 间隔${a.interval}分钟</div>
+              </div>
+            </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    if (normalRoutes.length > 0) {
+      html += `
+        <div class="mt-3">
+          <div class="flex items-center gap-2 mb-2">
+            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-4 h-4 text-green-600 flex-shrink-0">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+            </svg>
+            <span class="text-xs font-semibold text-green-700">运力充足</span>
+            <span class="text-xs bg-green-100 text-green-700 px-2 py-0.5 rounded-full font-semibold">${normalRoutes.length}条线路</span>
+          </div>
+          <div class="space-y-1.5">
+            ${normalRoutes.map(n => `
+              <div class="flex items-center justify-between p-2.5 rounded-lg border bg-green-50 border-green-200 text-green-800">
+                <div class="flex items-center gap-2">
+                  <span class="font-bold text-sm">${n.routeId}路</span>
+                  <span class="text-xs opacity-70">${n.routeStart}→${n.routeEnd}</span>
+                </div>
+                <div class="text-xs">
+                  运行 <span class="font-bold">${n.running}</span>/<span class="font-bold">${n.required}</span> 辆 · 间隔${n.interval}分钟
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>`;
+    }
+
+    container.innerHTML = html;
   },
 
   renderStatCards(data) {
     const { totalRoutes, totalVehicles, activeVehicles, stoppedVehicles, maintenanceVehicles, activeRate, avgStations } = data;
 
-    // 卡片1：运营线路总数
     document.getElementById('stat-card-routes').innerHTML = `
       <div class="flex items-start justify-between mb-4">
         <div class="flex-1">
@@ -145,7 +259,6 @@ export const StatsModule = {
       </div>
     `;
 
-    // 卡片2：车辆总数
     document.getElementById('stat-card-vehicles').innerHTML = `
       <div class="flex items-start justify-between mb-4">
         <div class="flex-1">
@@ -176,7 +289,6 @@ export const StatsModule = {
       </div>
     `;
 
-    // 卡片3：今日活跃车辆
     document.getElementById('stat-card-active').innerHTML = `
       <div class="flex items-start justify-between mb-4">
         <div class="flex-1">
