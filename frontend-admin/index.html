@@ -134,6 +134,11 @@
                     <div id="vehicle-filter-container" class="w-40"></div>
                 </div>
             </div>
+
+            <!-- 下一班发车时间提示 -->
+            <div id="schedule-next-departures" class="mb-6">
+                <!-- Next departures rendered here -->
+            </div>
             
             <div id="vehicles-list" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                 <!-- Vehicle Cards Rendered Here -->
@@ -203,6 +208,11 @@
                 </div>
             </div>
 
+            <!-- 高峰运力缺口提醒 -->
+            <div id="stat-peak-gap" class="mt-6">
+                <!-- Peak capacity gap section -->
+            </div>
+
             <!-- 热门站点榜单 -->
             <div class="bg-gradient-to-br from-gray-50 to-white rounded-xl shadow-md border-2 border-gray-200 p-6 mt-6">
                 <div class="flex items-center gap-3 mb-4 pb-3 border-b border-gray-200">
@@ -242,7 +252,7 @@
                 <input type="hidden" name="isEdit" value="false">
                 <input type="hidden" name="originalId" value="">
                 
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-5">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-5">
                     <div class="space-y-2">
                         <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
                             <span>线路号</span>
@@ -260,6 +270,16 @@
                         <input type="text" name="time" required 
                             class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
                             placeholder="06:00-22:00">
+                    </div>
+                    <div class="space-y-2">
+                        <label class="block text-sm font-semibold text-gray-700 flex items-center gap-1">
+                            <span>发车间隔</span>
+                            <span class="text-red-500 text-xs">*</span>
+                            <span class="text-xs text-gray-400 font-normal">(分钟)</span>
+                        </label>
+                        <input type="number" name="interval" required min="1" max="120"
+                            class="w-full border border-gray-200 rounded-lg px-4 py-2.5 focus:ring-1 focus:ring-blue-500 focus:border-blue-500 outline-none transition-all bg-white hover:border-gray-300 text-sm shadow-sm" 
+                            placeholder="如: 8">
                     </div>
                 </div>
 

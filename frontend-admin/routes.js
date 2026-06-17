@@ -335,6 +335,12 @@ export const RoutesModule = {
           <div class="flex items-center gap-2 mb-4 flex-wrap">
             <span class="bg-gradient-to-r from-blue-600 to-blue-700 text-white px-3 py-1.5 rounded-lg font-bold text-base shadow-lg border border-blue-800/20 max-w-[120px] truncate" title="${route.id}路">${highlight(route.id)}路</span>
             <span class="text-xs text-gray-700 bg-gray-100 px-2.5 py-1 rounded-lg border border-gray-200 font-semibold">${route.time}</span>
+            <span class="text-xs text-amber-700 bg-amber-50 px-2.5 py-1 rounded-lg border border-amber-200 font-semibold flex items-center gap-1">
+              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" class="w-3 h-3">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 1 1-18 0 9 9 0 0 1 18 0Z" />
+              </svg>
+              ${route.interval || 10}分钟
+            </span>
           </div>
           <div class="flex items-center gap-2 text-gray-800 font-semibold mb-4 bg-gradient-to-r from-green-50 to-blue-50 p-2.5 rounded-lg border border-green-100">
             <span class="w-2.5 h-2.5 rounded-full bg-green-500 shadow-sm"></span>
@@ -433,7 +439,8 @@ export const RoutesModule = {
       start: formData.start,
       end: formData.end,
       time: formData.time,
-      stations: stations
+      stations: stations,
+      interval: parseInt(formData.interval) || 10
     };
 
     // 编辑模式：更新已存在的线路
