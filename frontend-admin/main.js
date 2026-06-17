@@ -49,16 +49,16 @@ if (!window.Storage || typeof window.Storage.init !== 'function') {
 
   const INITIAL_DATA = {
     routes: [
-      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00' },
-      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00' },
-      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00' }
+      { id: '101', start: '火车站', end: '市民中心', stations: ['火车站', '商业街', '医院', '公园', '市民中心'], time: '06:00-22:00', interval: 8 },
+      { id: '202', start: '科技园', end: '大学城', stations: ['科技园', '软件大道', '体育馆', '图书馆', '大学城'], time: '07:00-21:00', interval: 12 },
+      { id: '303', start: '机场', end: '市中心', stations: ['机场', '物流园', '高速路口', '市中心'], time: '05:00-23:00', interval: 15 }
     ],
     vehicles: [
-      { id: 'V-001', routeId: '101', status: 'running' },
-      { id: 'V-002', routeId: '101', status: 'stopped' },
-      { id: 'V-003', routeId: '202', status: 'maintenance' },
-      { id: 'V-004', routeId: '202', status: 'running' },
-      { id: 'V-005', routeId: '303', status: 'running' }
+      { id: 'V-001', routeId: '101', status: 'running', stationIndex: 0, direction: 'forward', lastUpdated: Date.now() },
+      { id: 'V-002', routeId: '101', status: 'stopped', stationIndex: 0, direction: 'forward', lastUpdated: Date.now() },
+      { id: 'V-003', routeId: '202', status: 'maintenance', stationIndex: 0, direction: 'forward', lastUpdated: Date.now() },
+      { id: 'V-004', routeId: '202', status: 'running', stationIndex: 2, direction: 'forward', lastUpdated: Date.now() },
+      { id: 'V-005', routeId: '303', status: 'running', stationIndex: 1, direction: 'forward', lastUpdated: Date.now() }
     ]
   };
 
@@ -69,6 +69,20 @@ if (!window.Storage || typeof window.Storage.init !== 'function') {
         localStorage.setItem(KEYS.ROUTES, JSON.stringify(INITIAL_DATA.routes));
         localStorage.setItem(KEYS.VEHICLES, JSON.stringify(INITIAL_DATA.vehicles));
         localStorage.setItem(KEYS.INIT_FLAG, 'true');
+      } else {
+        const vehicles = JSON.parse(localStorage.getItem(KEYS.VEHICLES) || '[]');
+        let needSave = false;
+        vehicles.forEach(v => {
+          if (typeof v.stationIndex === 'undefined') {
+            v.stationIndex = 0;
+            v.direction = 'forward';
+            v.lastUpdated = Date.now();
+            needSave = true;
+          }
+        });
+        if (needSave) {
+          localStorage.setItem(KEYS.VEHICLES, JSON.stringify(vehicles));
+        }
       }
     },
     getRoutes() {
@@ -84,7 +98,7 @@ if (!window.Storage || typeof window.Storage.init !== 'function') {
       localStorage.setItem(KEYS.VEHICLES, JSON.stringify(vehicles));
     }
   };
-  
+
   // 验证 Storage 对象已正确定义
   if (typeof window.Storage.init !== 'function') {
     console.error('Storage 对象初始化失败：init 方法不存在');
@@ -135,9 +149,9 @@ if (!window.ConfirmDialog) {
       // - 'info': 绿色图标和按钮（用于信息提示）
       this.type = options.type || 'warning';
       // 确认回调函数：用户点击确认按钮时执行，用于处理确认后的业务逻辑
-      this.onConfirm = options.onConfirm || (() => {});
+      this.onConfirm = options.onConfirm || (() => { });
       // 取消回调函数：用户点击取消按钮或按 ESC 键时执行，用于处理取消后的逻辑
-      this.onCancel = options.onCancel || (() => {});
+      this.onCancel = options.onCancel || (() => { });
       // 是否显示取消按钮：true 显示取消按钮，false 只显示确认按钮（类似 alert）
       this.showCancel = options.showCancel !== false;
       // 初始化对话框：创建 DOM、绑定事件、显示对话框
@@ -336,6 +350,12 @@ import { StationsModule } from './stations.js';
 // 导入数据统计模块：负责运营数据统计、热门站点分析等功能
 import { StatsModule } from './stats.js';
 
+// 将模块暴露到全局，供定时器和其他代码访问
+window.RoutesModule = RoutesModule;
+window.VehiclesModule = VehiclesModule;
+window.StationsModule = StationsModule;
+window.StatsModule = StatsModule;
+
 if (!window.Icons) {
   window.Icons = {
     bus: `<svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" stroke-width="1.5" stroke="currentColor" class="w-5 h-5"><path stroke-linecap="round" stroke-linejoin="round" d="M8.25 18.75a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h6m-9 0H3.375a1.125 1.125 0 0 1-1.125-1.125V14.25m17.25 4.5a1.5 1.5 0 0 1-3 0m3 0a1.5 1.5 0 0 0-3 0m3 0h1.125c.621 0 1.129-.504 1.09-1.124a17.902 17.902 0 0 0-3.213-9.193 2.056 2.056 0 0 0-1.58-.86H14.25M16.5 18.75h-2.25m0-11.177v-.958c0-.568-.422-1.048-.987-1.106a48.554 48.554 0 0 0-10.026 0 1.106 1.106 0 0 0-.987 1.106v7.635m12-6.677v6.677m0 4.5v-4.5m0 0h-12" /></svg>`,
@@ -375,7 +395,7 @@ if (!window.UI) {
         cancelText: options.cancelText || '取消',
         type: options.type || 'warning',
         onConfirm: onConfirm,
-        onCancel: options.onCancel || (() => {})
+        onCancel: options.onCancel || (() => { })
       });
     },
     alert(message, options = {}) {
@@ -385,7 +405,7 @@ if (!window.UI) {
         confirmText: options.confirmText || '确定',
         type: options.type || 'info',
         showCancel: false,
-        onConfirm: options.onConfirm || (() => {})
+        onConfirm: options.onConfirm || (() => { })
       });
     },
     showPage(pageId) {
@@ -393,7 +413,7 @@ if (!window.UI) {
       const targetPage = document.getElementById(pageId);
       if (targetPage) targetPage.classList.remove('hidden');
       document.querySelectorAll('.nav-btn').forEach(btn => {
-        if(btn.dataset.target === pageId) {
+        if (btn.dataset.target === pageId) {
           btn.classList.add('bg-white/20', 'text-white', 'shadow-md');
           btn.classList.remove('text-blue-100', 'hover:bg-white/10');
         } else {
@@ -401,11 +421,11 @@ if (!window.UI) {
           btn.classList.add('text-blue-100', 'hover:bg-white/10');
         }
       });
-      
+
       // 切换页面时清空所有搜索框并重置搜索结果
       const routeSearchInput = document.getElementById('route-search-input');
       const stationSearchInput = document.getElementById('station-search-input');
-      
+
       if (routeSearchInput) {
         routeSearchInput.value = '';
         // 如果切换到线路管理页面，清空搜索后显示所有线路
@@ -413,7 +433,7 @@ if (!window.UI) {
           RoutesModule.render();
         }
       }
-      
+
       if (stationSearchInput) {
         stationSearchInput.value = '';
         // 如果切换到站点查询页面，清空搜索后显示初始状态
@@ -432,7 +452,7 @@ if (!window.CustomSelect) {
       this.options = options.options || [];
       this.value = options.value || '';
       this.placeholder = options.placeholder || '请选择';
-      this.onChange = options.onChange || (() => {});
+      this.onChange = options.onChange || (() => { });
       this.disabled = options.disabled || false;
       this.container = null;
       this.isOpen = false;
@@ -450,9 +470,8 @@ if (!window.CustomSelect) {
       container.id = `${this.id}-wrapper`;
 
       const input = document.createElement('div');
-      input.className = `custom-select-input w-full px-4 py-2.5 text-sm bg-white rounded-lg cursor-pointer transition-all flex items-center justify-between ${
-        this.disabled ? 'opacity-50 cursor-not-allowed bg-gray-50 disabled' : ''
-      }`;
+      input.className = `custom-select-input w-full px-4 py-2.5 text-sm bg-white rounded-lg cursor-pointer transition-all flex items-center justify-between ${this.disabled ? 'opacity-50 cursor-not-allowed bg-gray-50 disabled' : ''
+        }`;
       input.setAttribute('role', 'combobox');
       input.setAttribute('aria-expanded', 'false');
       input.setAttribute('aria-haspopup', 'listbox');
@@ -460,9 +479,8 @@ if (!window.CustomSelect) {
 
       const displayText = document.createElement('span');
       const hasValue = !!this.value;
-      displayText.className = `custom-select-text flex-1 text-left ${
-        hasValue ? 'text-gray-900' : 'text-gray-500'
-      }`;
+      displayText.className = `custom-select-text flex-1 text-left ${hasValue ? 'text-gray-900' : 'text-gray-500'
+        }`;
       displayText.textContent = this.getDisplayText();
 
       const arrow = document.createElement('span');
@@ -505,13 +523,12 @@ if (!window.CustomSelect) {
       const isDisabled = option.disabled || false;
       const isSelected = option.value === this.value;
 
-      optionEl.className = `custom-select-option px-4 py-2.5 text-sm cursor-pointer transition-colors ${
-        isDisabled
-          ? 'text-gray-400 cursor-not-allowed bg-gray-50'
-          : isSelected
+      optionEl.className = `custom-select-option px-4 py-2.5 text-sm cursor-pointer transition-colors ${isDisabled
+        ? 'text-gray-400 cursor-not-allowed bg-gray-50'
+        : isSelected
           ? 'text-gray-900 bg-blue-50 font-medium'
           : 'text-gray-700 hover:bg-gray-50'
-      }`;
+        }`;
       optionEl.setAttribute('role', 'option');
       optionEl.setAttribute('aria-selected', isSelected);
       optionEl.setAttribute('data-value', option.value);
@@ -621,13 +638,12 @@ if (!window.CustomSelect) {
         const isSelected = option.value === this.value;
         const isDisabled = option.disabled || false;
         el.setAttribute('aria-selected', isSelected);
-        el.className = `custom-select-option px-4 py-2.5 text-sm cursor-pointer transition-colors ${
-          isDisabled
-            ? 'text-gray-400 cursor-not-allowed bg-gray-50'
-            : isSelected
+        el.className = `custom-select-option px-4 py-2.5 text-sm cursor-pointer transition-colors ${isDisabled
+          ? 'text-gray-400 cursor-not-allowed bg-gray-50'
+          : isSelected
             ? 'text-gray-900 bg-blue-50 font-medium'
             : 'text-gray-700 hover:bg-gray-50'
-        }`;
+          }`;
       });
     }
 
@@ -701,94 +717,113 @@ if (!window.CustomSelect) {
  * 因此：若 document.readyState 已非 'loading'，则立即执行初始化；否则再监听 DOMContentLoaded。
  */
 function runAppInit() {
-    // 确保 Storage 已定义且包含 init 方法
-    if (!window.Storage || typeof window.Storage.init !== 'function') {
-      console.error('Storage 对象未正确初始化，init 方法不存在');
-      console.error('window.Storage:', window.Storage);
-      return;
+  // 确保 Storage 已定义且包含 init 方法
+  if (!window.Storage || typeof window.Storage.init !== 'function') {
+    console.error('Storage 对象未正确初始化，init 方法不存在');
+    console.error('window.Storage:', window.Storage);
+    return;
+  }
+  // 初始化本地存储：如果首次运行，加载初始数据
+  window.Storage.init();
+
+  // 启动车辆位置模拟定时器（每30秒推进一次）
+  setInterval(() => {
+    if (window.VehiclesModule) {
+      const changed = window.VehiclesModule.tick();
+      const currentPage = document.querySelector('.page-section:not(.hidden)');
+      if (changed && currentPage) {
+        if (currentPage.id === 'page-vehicles') {
+          const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
+          window.VehiclesModule.render(currentFilter);
+        } else if (currentPage.id === 'page-stations') {
+          const searchInput = document.getElementById('station-search-input');
+          if (searchInput && searchInput.value.trim()) {
+            window.StationsModule.search(searchInput.value);
+          }
+        }
+      }
     }
-    // 初始化本地存储：如果首次运行，加载初始数据
-    window.Storage.init();
+  }, 30000);
 
-    // 渲染图标
-    renderIcons();
+  // 渲染图标
+  renderIcons();
 
-    // 默认加载线路页
-    RoutesModule.render();
+  // 默认加载线路页
+  RoutesModule.render();
 
-    // 绑定导航事件
-    bindNavEvents();
+  // 绑定导航事件
+  bindNavEvents();
 
-    // 绑定模态框事件
-    bindModalEvents();
+  // 绑定模态框事件
+  bindModalEvents();
 
-    // 初始化自定义 Select 组件（车辆筛选）
-    initVehicleFilter();
+  // 初始化自定义 Select 组件（车辆筛选）
+  initVehicleFilter();
 
-    // 初始化线路搜索
-    initRouteSearch();
+  // 初始化线路搜索
+  initRouteSearch();
 
-    // 绑定站点搜索
-    const searchInput = document.getElementById('station-search-input');
-    const searchIcon = document.getElementById('icon-search-input');
-    if (searchIcon && window.Icons) {
-        searchIcon.innerHTML = window.Icons.search;
-    }
+  // 绑定站点搜索
+  const searchInput = document.getElementById('station-search-input');
+  const searchIcon = document.getElementById('icon-search-input');
+  if (searchIcon && window.Icons) {
+    searchIcon.innerHTML = window.Icons.search;
+  }
 
-    // 防抖处理：避免用户输入时频繁触发搜索
-    // debounceTimer 用于存储定时器ID，每次输入时清除之前的定时器，重新计时
-    let debounceTimer;
-    if (searchInput) {
-        searchInput.addEventListener('input', (e) => {
-            // 清除之前的定时器，重置防抖计时
-            clearTimeout(debounceTimer);
-            // 设置新的定时器：300毫秒后执行搜索
-            // 如果用户在300毫秒内继续输入，定时器会被清除并重新设置
-            debounceTimer = setTimeout(() => {
-                StationsModule.search(e.target.value);
-            }, 300);
-        });
-    }
+  // 防抖处理：避免用户输入时频繁触发搜索
+  // debounceTimer 用于存储定时器ID，每次输入时清除之前的定时器，重新计时
+  let debounceTimer;
+  if (searchInput) {
+    searchInput.addEventListener('input', (e) => {
+      // 清除之前的定时器，重置防抖计时
+      clearTimeout(debounceTimer);
+      // 设置新的定时器：300毫秒后执行搜索
+      // 如果用户在300毫秒内继续输入，定时器会被清除并重新设置
+      debounceTimer = setTimeout(() => {
+        StationsModule.search(e.target.value);
+      }, 300);
+    });
+  }
 
-    // 绑定移动端菜单按钮
-    const mobileMenuBtn = document.getElementById('btn-mobile-menu');
-    if (mobileMenuBtn) {
-        mobileMenuBtn.addEventListener('click', () => {
-            window.UI.alert('请使用桌面端获得最佳体验，或旋转屏幕', {
-                title: '移动端提示',
-                type: 'info'
-            });
-        });
-    }
+  // 绑定移动端菜单按钮
+  const mobileMenuBtn = document.getElementById('btn-mobile-menu');
+  if (mobileMenuBtn) {
+    mobileMenuBtn.addEventListener('click', () => {
+      window.UI.alert('请使用桌面端获得最佳体验，或旋转屏幕', {
+        title: '移动端提示',
+        type: 'info'
+      });
+    });
+  }
 }
 
 // type="module" 脚本延迟执行时 DOMContentLoaded 可能已触发，需根据 readyState 决定立即执行或监听
 if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', runAppInit);
+  document.addEventListener('DOMContentLoaded', runAppInit);
 } else {
-    runAppInit();
+  runAppInit();
 }
 
 function renderIcons() {
-    // 使用 window.Icons，避免 ES 模块下 Icons 未定义导致 ReferenceError
-    const Icons = window.Icons;
-    if (!Icons) return;
+  // 使用 window.Icons，避免 ES 模块下 Icons 未定义导致 ReferenceError
+  const Icons = window.Icons;
+  if (!Icons) return;
 
-    const iconBusLogo = document.getElementById('icon-bus-logo');
-    const iconPlus = document.getElementById('icon-plus');
-    const iconSearchInput = document.getElementById('icon-search-input');
-    const iconStatRoute = document.getElementById('icon-stat-route');
-    const iconStatBus = document.getElementById('icon-stat-bus');
-    const iconStatActive = document.getElementById('icon-stat-active');
-    const iconFire = document.getElementById('icon-fire');
+  const iconBusLogo = document.getElementById('icon-bus-logo');
+  const iconPlus = document.getElementById('icon-plus');
+  const iconSearchInput = document.getElementById('icon-search-input');
+  const iconStatRoute = document.getElementById('icon-stat-route');
+  const iconStatBus = document.getElementById('icon-stat-bus');
+  const iconStatActive = document.getElementById('icon-stat-active');
+  const iconFire = document.getElementById('icon-fire');
 
-    if (iconBusLogo) iconBusLogo.innerHTML = Icons.bus;
-    if (iconPlus) iconPlus.innerHTML = Icons.plus;
-    if (iconSearchInput) iconSearchInput.innerHTML = Icons.search;
-    if (iconStatRoute) iconStatRoute.innerHTML = Icons.map;
-    if (iconStatBus) iconStatBus.innerHTML = Icons.bus;
-    if (iconStatActive) iconStatActive.innerHTML = Icons.chart;
-    if (iconFire) iconFire.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.177 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" clip-rule="evenodd" /></svg>`;
+  if (iconBusLogo) iconBusLogo.innerHTML = Icons.bus;
+  if (iconPlus) iconPlus.innerHTML = Icons.plus;
+  if (iconSearchInput) iconSearchInput.innerHTML = Icons.search;
+  if (iconStatRoute) iconStatRoute.innerHTML = Icons.map;
+  if (iconStatBus) iconStatBus.innerHTML = Icons.bus;
+  if (iconStatActive) iconStatActive.innerHTML = Icons.chart;
+  if (iconFire) iconFire.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" class="w-5 h-5"><path fill-rule="evenodd" d="M12.963 2.286a.75.75 0 0 0-1.071-.136 9.742 9.742 0 0 0-3.539 6.177 7.547 7.547 0 0 1-1.705-1.715.75.75 0 0 0-1.152-.082A9 9 0 1 0 15.68 4.534a7.46 7.46 0 0 1-2.717-2.248ZM15.75 14.25a3.75 3.75 0 1 1-7.5 0 3.75 3.75 0 0 1 7.5 0Z" clip-rule="evenodd" /></svg>`;
 }
 
 /**
@@ -796,27 +831,27 @@ function renderIcons() {
  * 为所有导航按钮添加点击事件，实现页面切换功能
  */
 function bindNavEvents() {
-    // 获取所有导航按钮元素
-    document.querySelectorAll('.nav-btn').forEach(btn => {
-        btn.addEventListener('click', () => {
-            // 从按钮的 data-target 属性获取目标页面ID
-            const targetId = btn.dataset.target;
-            // 切换到目标页面（showPage 内部会清空搜索框并重置对应页面的显示）
-            window.UI.showPage(targetId);
+  // 获取所有导航按钮元素
+  document.querySelectorAll('.nav-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      // 从按钮的 data-target 属性获取目标页面ID
+      const targetId = btn.dataset.target;
+      // 切换到目标页面（showPage 内部会清空搜索框并重置对应页面的显示）
+      window.UI.showPage(targetId);
 
-            // 切换时重新渲染对应模块的数据
-            // 注意：page-routes 和 page-stations 的渲染已在 showPage 中处理，这里只处理其他页面
-            switch(targetId) {
-                case 'page-vehicles':
-                    // 从自定义 Select 获取当前筛选值
-                    const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
-                    VehiclesModule.render(currentFilter);
-                    break;
-                case 'page-stats': StatsModule.render(); break;
-                // page-routes 和 page-stations 的渲染已在 showPage 中处理，避免重复调用
-            }
-        });
+      // 切换时重新渲染对应模块的数据
+      // 注意：page-routes 和 page-stations 的渲染已在 showPage 中处理，这里只处理其他页面
+      switch (targetId) {
+        case 'page-vehicles':
+          // 从自定义 Select 获取当前筛选值
+          const currentFilter = window.vehicleFilterInstance ? window.vehicleFilterInstance.getValue() : 'all';
+          VehiclesModule.render(currentFilter);
+          break;
+        case 'page-stats': StatsModule.render(); break;
+        // page-routes 和 page-stations 的渲染已在 showPage 中处理，避免重复调用
+      }
     });
+  });
 }
 
 /**
@@ -824,131 +859,132 @@ function bindNavEvents() {
  * 处理线路新增/编辑弹窗的打开、关闭和表单提交逻辑
  */
 function bindModalEvents() {
-    // 获取模态框相关DOM元素；任一缺失则无法安全绑定，提前返回避免抛错导致后续初始化中断
-    const modal = document.getElementById('modal-route');
-    const modalContent = document.getElementById('modal-content');
-    const form = document.getElementById('form-route');
-    const btnAddRoute = document.getElementById('btn-add-route');
-    const btnCloseModal = document.getElementById('btn-close-modal');
-    const btnCancelModal = document.getElementById('btn-cancel-modal');
+  // 获取模态框相关DOM元素；任一缺失则无法安全绑定，提前返回避免抛错导致后续初始化中断
+  const modal = document.getElementById('modal-route');
+  const modalContent = document.getElementById('modal-content');
+  const form = document.getElementById('form-route');
+  const btnAddRoute = document.getElementById('btn-add-route');
+  const btnCloseModal = document.getElementById('btn-close-modal');
+  const btnCancelModal = document.getElementById('btn-cancel-modal');
 
-    if (!modal || !modalContent || !form || !btnAddRoute) {
-        return;
+  if (!modal || !modalContent || !form || !btnAddRoute) {
+    return;
+  }
+
+  const openModal = () => {
+    modal.classList.remove('hidden');
+    // Hack for animation
+    setTimeout(() => {
+      modal.classList.remove('opacity-0');
+      modalContent.classList.remove('scale-95');
+    }, 10);
+  };
+
+  const closeModal = () => {
+    modal.classList.add('opacity-0');
+    modalContent.classList.add('scale-95');
+    setTimeout(() => {
+      modal.classList.add('hidden');
+      form.reset();
+      form.elements['originalId'].value = ''; // 清空原始线路号
+    }, 300);
+  };
+
+  btnAddRoute.addEventListener('click', () => {
+    const modalTitle = document.getElementById('modal-title');
+    if (modalTitle) modalTitle.innerText = '新增线路';
+    form.elements['id'].readOnly = false;
+    form.elements['id'].removeAttribute('readonly');
+    form.elements['isEdit'].value = 'false';
+    form.elements['originalId'].value = '';
+    openModal();
+  });
+
+  if (btnCloseModal) btnCloseModal.addEventListener('click', closeModal);
+  if (btnCancelModal) btnCancelModal.addEventListener('click', closeModal);
+
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    const formData = {
+      isEdit: form.elements['isEdit'].value === 'true',
+      originalId: form.elements['originalId'].value,
+      id: form.elements['id'].value.trim(),
+      start: form.elements['start'].value.trim(),
+      end: form.elements['end'].value.trim(),
+      time: form.elements['time'].value.trim(),
+      interval: parseInt(form.elements['interval'].value) || 10,
+      stationsStr: form.elements['stationsStr'].value
+    };
+
+    // 字符长度校验：线路号、起点站、终点站最多10个字符
+    if (formData.id.length > 10) {
+      window.UI.showToast('线路号不能超过10个字符', 'error');
+      form.elements['id'].focus();
+      return;
+    }
+    if (formData.start.length > 10) {
+      window.UI.showToast('起点站名称不能超过10个字符', 'error');
+      form.elements['start'].focus();
+      return;
+    }
+    if (formData.end.length > 10) {
+      window.UI.showToast('终点站名称不能超过10个字符', 'error');
+      form.elements['end'].focus();
+      return;
     }
 
-    const openModal = () => {
-        modal.classList.remove('hidden');
-        // Hack for animation
-        setTimeout(() => {
-            modal.classList.remove('opacity-0');
-            modalContent.classList.remove('scale-95');
-        }, 10);
-    };
+    /**
+     * 校验运营时间格式：HH:MM-HH:MM
+     * 正则表达式说明：
+     * - ^ 表示字符串开始
+     * - ([0-1]?[0-9]|2[0-3]) 匹配小时：0-9或10-19或20-23
+     *   - [0-1]?[0-9] 匹配 0-19（可选的前导0）
+     *   - | 表示或
+     *   - 2[0-3] 匹配 20-23
+     * - : 匹配冒号分隔符
+     * - [0-5][0-9] 匹配分钟：00-59
+     * - - 匹配连字符
+     * - 重复小时和分钟模式（结束时间）
+     * - $ 表示字符串结束
+     */
+    const timePattern = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]-([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
+    // 如果时间格式不正确，显示错误提示并聚焦到时间输入框
+    if (formData.time && !timePattern.test(formData.time)) {
+      window.UI.showToast('运营时间格式不正确，请使用格式：06:00-22:00', 'error');
+      form.elements['time'].focus();
+      return;
+    }
 
-    const closeModal = () => {
-        modal.classList.add('opacity-0');
-        modalContent.classList.add('scale-95');
-        setTimeout(() => {
-            modal.classList.add('hidden');
-            form.reset();
-            form.elements['originalId'].value = ''; // 清空原始线路号
-        }, 300);
-    };
+    if (RoutesModule.handleSave(formData)) {
+      closeModal();
+    }
+  });
 
-    btnAddRoute.addEventListener('click', () => {
-        const modalTitle = document.getElementById('modal-title');
-        if (modalTitle) modalTitle.innerText = '新增线路';
-        form.elements['id'].readOnly = false;
-        form.elements['id'].removeAttribute('readonly');
-        form.elements['isEdit'].value = 'false';
-        form.elements['originalId'].value = '';
-        openModal();
-    });
+  // 将全局需要的函数挂载到 Window
+  window.deleteRoute = RoutesModule.handleDelete.bind(RoutesModule);
+  window.editRoute = (id) => {
+    const route = window.Storage.getRoutes().find(r => r.id === id);
+    if (!route) return;
 
-    if (btnCloseModal) btnCloseModal.addEventListener('click', closeModal);
-    if (btnCancelModal) btnCancelModal.addEventListener('click', closeModal);
+    form.elements['isEdit'].value = 'true';
+    form.elements['originalId'].value = route.id;
+    form.elements['id'].value = route.id;
+    form.elements['id'].readOnly = false;
+    form.elements['id'].removeAttribute('readonly');
+    form.elements['start'].value = route.start;
+    form.elements['end'].value = route.end;
+    form.elements['time'].value = route.time;
+    form.elements['interval'].value = route.interval || 10;
+    form.elements['stationsStr'].value = route.stations.join(', ');
 
-    form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        const formData = {
-            isEdit: form.elements['isEdit'].value === 'true',
-            originalId: form.elements['originalId'].value, // 原始线路号（编辑时使用）
-            id: form.elements['id'].value.trim(),
-            start: form.elements['start'].value.trim(),
-            end: form.elements['end'].value.trim(),
-            time: form.elements['time'].value.trim(),
-            stationsStr: form.elements['stationsStr'].value
-        };
+    const modalTitle = document.getElementById('modal-title');
+    if (modalTitle) modalTitle.innerText = '编辑线路';
+    openModal();
+  };
 
-        // 字符长度校验：线路号、起点站、终点站最多10个字符
-        if (formData.id.length > 10) {
-            window.UI.showToast('线路号不能超过10个字符', 'error');
-            form.elements['id'].focus();
-            return;
-        }
-        if (formData.start.length > 10) {
-            window.UI.showToast('起点站名称不能超过10个字符', 'error');
-            form.elements['start'].focus();
-            return;
-        }
-        if (formData.end.length > 10) {
-            window.UI.showToast('终点站名称不能超过10个字符', 'error');
-            form.elements['end'].focus();
-            return;
-        }
-
-        /**
-         * 校验运营时间格式：HH:MM-HH:MM
-         * 正则表达式说明：
-         * - ^ 表示字符串开始
-         * - ([0-1]?[0-9]|2[0-3]) 匹配小时：0-9或10-19或20-23
-         *   - [0-1]?[0-9] 匹配 0-19（可选的前导0）
-         *   - | 表示或
-         *   - 2[0-3] 匹配 20-23
-         * - : 匹配冒号分隔符
-         * - [0-5][0-9] 匹配分钟：00-59
-         * - - 匹配连字符
-         * - 重复小时和分钟模式（结束时间）
-         * - $ 表示字符串结束
-         */
-        const timePattern = /^([0-1]?[0-9]|2[0-3]):[0-5][0-9]-([0-1]?[0-9]|2[0-3]):[0-5][0-9]$/;
-        // 如果时间格式不正确，显示错误提示并聚焦到时间输入框
-        if (formData.time && !timePattern.test(formData.time)) {
-            window.UI.showToast('运营时间格式不正确，请使用格式：06:00-22:00', 'error');
-            form.elements['time'].focus();
-            return;
-        }
-
-        if(RoutesModule.handleSave(formData)) {
-            closeModal();
-        }
-    });
-
-    // 将全局需要的函数挂载到 Window
-    window.deleteRoute = RoutesModule.handleDelete.bind(RoutesModule);
-    window.editRoute = (id) => {
-        const route = window.Storage.getRoutes().find(r => r.id === id);
-        if(!route) return;
-
-        form.elements['isEdit'].value = 'true';
-        form.elements['originalId'].value = route.id; // 保存原始线路号
-        form.elements['id'].value = route.id;
-        form.elements['id'].readOnly = false; // 允许编辑线路号
-        form.elements['id'].removeAttribute('readonly'); // 确保移除只读属性
-        form.elements['start'].value = route.start;
-        form.elements['end'].value = route.end;
-        form.elements['time'].value = route.time;
-        // 将站点数组转换为逗号分隔的字符串：使用 join(', ') 方法连接数组元素
-        form.elements['stationsStr'].value = route.stations.join(', ');
-
-        const modalTitle = document.getElementById('modal-title');
-        if (modalTitle) modalTitle.innerText = '编辑线路';
-        openModal();
-    };
-
-    window.updateVehicleStatus = (id, status) => {
-        VehiclesModule.updateStatus(id, status);
-    };
+  window.updateVehicleStatus = (id, status) => {
+    VehiclesModule.updateStatus(id, status);
+  };
 }
 
 /**
@@ -956,31 +992,31 @@ function bindModalEvents() {
  * 创建自定义下拉选择组件，用于按状态筛选车辆
  */
 function initVehicleFilter() {
-    // 获取筛选容器元素
-    const filterContainer = document.getElementById('vehicle-filter-container');
-    if (!filterContainer) return;
+  // 获取筛选容器元素
+  const filterContainer = document.getElementById('vehicle-filter-container');
+  if (!filterContainer) return;
 
-    // 创建自定义下拉选择组件实例
-    const vehicleFilter = new window.CustomSelect({
-        id: 'vehicle-filter',
-        placeholder: '全部车辆',
-        value: 'all',
-        options: [
-            { value: 'all', label: '全部车辆' },
-            { value: 'running', label: '运行中' },
-            { value: 'stopped', label: '已停运' },
-            { value: 'maintenance', label: '维修中' }
-        ],
-        onChange: (value) => {
-            VehiclesModule.render(value);
-        }
-    });
+  // 创建自定义下拉选择组件实例
+  const vehicleFilter = new window.CustomSelect({
+    id: 'vehicle-filter',
+    placeholder: '全部车辆',
+    value: 'all',
+    options: [
+      { value: 'all', label: '全部车辆' },
+      { value: 'running', label: '运行中' },
+      { value: 'stopped', label: '已停运' },
+      { value: 'maintenance', label: '维修中' }
+    ],
+    onChange: (value) => {
+      VehiclesModule.render(value);
+    }
+  });
 
-    // 将组件插入到容器中
-    filterContainer.appendChild(vehicleFilter.container);
+  // 将组件插入到容器中
+  filterContainer.appendChild(vehicleFilter.container);
 
-    // 保存引用以便后续使用
-    window.vehicleFilterInstance = vehicleFilter;
+  // 保存引用以便后续使用
+  window.vehicleFilterInstance = vehicleFilter;
 }
 
 /**
@@ -988,55 +1024,55 @@ function initVehicleFilter() {
  * 为搜索输入框添加事件监听，实现实时搜索和防抖处理
  */
 function initRouteSearch() {
-    // 获取搜索相关DOM元素
-    const searchInput = document.getElementById('route-search-input');      // 搜索输入框
-    const clearBtn = document.getElementById('btn-clear-search');            // 清除按钮
-    const resultEl = document.getElementById('route-search-result');         // 搜索结果提示元素
-    
-    if (!searchInput) return;
-    
-    // 防抖定时器：用于延迟搜索执行，避免频繁触发
-    let debounceTimer;
-    
-    // 监听搜索输入事件
-    searchInput.addEventListener('input', (e) => {
-        // 获取输入值并去除首尾空格
-        const keyword = e.target.value.trim();
-        
-        // 根据是否有输入内容，显示或隐藏清除按钮
-        if (clearBtn) {
-            if (keyword) {
-                clearBtn.classList.remove('hidden');
-                clearBtn.style.display = 'block';
-            } else {
-                clearBtn.classList.add('hidden');
-                clearBtn.style.display = 'none';
-            }
-        }
-        
-        // 防抖处理：清除之前的定时器，设置新的定时器
-        // 如果用户在300毫秒内继续输入，定时器会被重置
-        clearTimeout(debounceTimer);
-        debounceTimer = setTimeout(() => {
-            // 300毫秒后执行搜索，渲染匹配的线路
-            RoutesModule.render(keyword);
-        }, 300);
-    });
+  // 获取搜索相关DOM元素
+  const searchInput = document.getElementById('route-search-input');      // 搜索输入框
+  const clearBtn = document.getElementById('btn-clear-search');            // 清除按钮
+  const resultEl = document.getElementById('route-search-result');         // 搜索结果提示元素
 
-    // 清除搜索（clearBtn 可能不存在，先判空再绑定）
+  if (!searchInput) return;
+
+  // 防抖定时器：用于延迟搜索执行，避免频繁触发
+  let debounceTimer;
+
+  // 监听搜索输入事件
+  searchInput.addEventListener('input', (e) => {
+    // 获取输入值并去除首尾空格
+    const keyword = e.target.value.trim();
+
+    // 根据是否有输入内容，显示或隐藏清除按钮
     if (clearBtn) {
-        clearBtn.addEventListener('click', () => {
-            searchInput.value = '';
-            clearBtn.classList.add('hidden');
-            clearBtn.style.display = 'none';
-            if (resultEl) resultEl.classList.add('hidden');
-            RoutesModule.render('');
-        });
+      if (keyword) {
+        clearBtn.classList.remove('hidden');
+        clearBtn.style.display = 'block';
+      } else {
+        clearBtn.classList.add('hidden');
+        clearBtn.style.display = 'none';
+      }
     }
 
-    // 渲染搜索图标（使用 window.Icons，避免 ES 模块下未定义）
-    const searchIcon = document.getElementById('icon-route-search');
-    if (searchIcon && window.Icons) {
-        searchIcon.innerHTML = window.Icons.search;
-    }
+    // 防抖处理：清除之前的定时器，设置新的定时器
+    // 如果用户在300毫秒内继续输入，定时器会被重置
+    clearTimeout(debounceTimer);
+    debounceTimer = setTimeout(() => {
+      // 300毫秒后执行搜索，渲染匹配的线路
+      RoutesModule.render(keyword);
+    }, 300);
+  });
+
+  // 清除搜索（clearBtn 可能不存在，先判空再绑定）
+  if (clearBtn) {
+    clearBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      clearBtn.classList.add('hidden');
+      clearBtn.style.display = 'none';
+      if (resultEl) resultEl.classList.add('hidden');
+      RoutesModule.render('');
+    });
+  }
+
+  // 渲染搜索图标（使用 window.Icons，避免 ES 模块下未定义）
+  const searchIcon = document.getElementById('icon-route-search');
+  if (searchIcon && window.Icons) {
+    searchIcon.innerHTML = window.Icons.search;
+  }
 }
